@@ -1,5 +1,56 @@
 # Changelog
 
+## [1.0.138] - 2026-11-xx
+### Ajouts
+#### Tests et non-régression
+- Renforcement de la couverture des templates Twig avec 14 nouveaux cas de test ciblés :
+  - Rendu des grilles imprimables aux formats A4 et A3.
+  - Rendu des annonces imprimables et contrôle des droits d'accès aux impressions.
+  - Rendu HTML des courriels de confirmation d'inscription, de changement d'adresse et de réinitialisation du mot de passe.
+  - Rendu des fiches catégories, des contenus éditoriaux et des états vides.
+  - Vérification de l'échappement des données textuelles et de la conservation des contenus HTML autorisés.
+  - Vérification des attributs Stimulus et de la conservation des valeurs après rejet du formulaire de programmation.
+- Mise en place d'un mécanisme automatisé de comparaison des rendus HTML pour détecter les régressions lors des futures mises à jour de Twig.
+  - Constitution de 10 références HTML déterministes.
+  - Comparaison stricte des rendus, sans normalisation du HTML.
+  - Identification de la première ligne divergente.
+  - Détection des références manquantes.
+  - Conservation du HTML brut pour faciliter le diagnostic.
+  - Génération explicite des références, sans écrasement automatique.
+  - Ajout de 2 tests dédiés au mécanisme de comparaison.
+  - Documentation des commandes et des conditions d'exécution.
+### Corrections
+#### Sécurité et maintenance des dépendances
+- Mise à jour ciblée de 16 composants Symfony vers les versions 7.4.24 et 7.4.25.
+  - Correction de 39 vulnérabilités recensées lors de l'audit Composer.
+  - Renforcement de la sécurité des composants d'authentification, de gestion des sessions, de traitement des requêtes HTTP, de validation, de sérialisation et de messagerie.
+  - Conservation de la compatibilité avec Symfony 7.4 et PHP 8.3.
+- Mise à jour de Twig de la version 3.28.0 vers la version 3.31.1.
+  - Correction de 9 vulnérabilités de sécurité.
+  - Conservation des versions des extensions Twig associées.
+  - Validation syntaxique des 123 templates Twig.
+  - Vérification des rendus HTML avant et après la mise à jour.
+  - Aucun écart de rendu identifié en dehors du changement volontaire du numéro de version dans le footer.
+- Vérification de la cohérence des 146 packages Composer installés avec le fichier de verrouillage.
+- Correction de 48 des 50 vulnérabilités PHP recensées lors de l'audit initial, dans l'environnement de développement.
+- Mise à jour de Symfony Twig Bridge de la version 7.4.17 vers la version 7.4.24.
+  - Correction de l'incompatibilité liée à la dépréciation de `Twig\TemplateWrapper::unwrap()` depuis Twig 3.30.
+  - Validation des 24 tests ciblés sans aucune dépréciation.
+  - Validation stricte des 10 références HTML après actualisation du numéro de version du footer.
+#### Validation technique
+- Campagne PHPUnit globale après les mises à jour Symfony, Twig et Twig Bridge :
+  - 4 226 tests.
+  - 36 040 assertions.
+  - Aucun échec et aucune erreur.
+  - 4 tests ignorés.
+  - Aucune dépréciation signalée.
+- Résolution des 604 occurrences de la dépréciation indirecte liée à `Twig\TemplateWrapper::unwrap()` grâce à la mise à jour de Symfony Twig Bridge.
+- Validation syntaxique des 123 templates Twig.
+- Validation des 10 références HTML par comparaison stricte, octet par octet.
+- Vérification de la cohérence des 146 packages Composer installés.
+- Validation des exigences de compatibilité des dépendances Composer avec PHP 8.3.
+
+
 ## [1.0.137] - 2026-11-27
 ### Ajouts
 - Définition de conventions communes de largeur pour les différentes pages du frontend public.

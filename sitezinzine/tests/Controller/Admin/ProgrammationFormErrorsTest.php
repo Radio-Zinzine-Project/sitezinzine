@@ -8,6 +8,7 @@ use App\Entity\ProgrammationRule;
 use App\Entity\ProgrammationRuleSlot;
 use App\Form\ProgrammationRuleSlotType;
 use App\Form\ProgrammationRuleType;
+use App\Tests\Support\TwigHtmlReference;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\FormError;
@@ -73,9 +74,26 @@ final class ProgrammationFormErrorsTest extends WebTestCase
         self::assertSame(1, substr_count($text, self::GLOBAL_ERROR));
     }
 
-    private function submit(string $kind, string $failure): \Symfony\Component\DomCrawler\Crawler
+    public function testRejectedSlotPreservesTheStimulusContract(): void
     {
-        $client = self::createClient();
+        $crawler = $this->submit('slot', 'both', 'creneau-rejete');
+        self::assertResponseStatusCodeSame(422);
+
+        $form = $crawler->filter('form[data-controller="programmation-rule-slot"]');
+        self::assertCount(1, $form);
+        self::assertCount(1, $form->filter('select[data-programmation-rule-slot-target="recurrenceType"][data-action="change->programmation-rule-slot#toggleRecurrenceFields"]'));
+        foreach (['monthlyOccurrence', 'monthInterval', 'weekOffset', 'weekParity'] as $target) {
+            self::assertCount(1, $form->filter(sprintf(
+                '[data-programmation-rule-slot-target="%1$sWrapper"] [data-programmation-rule-slot-target="%1$s"]',
+                $target
+            )));
+        }
+        self::assertSame('3', $form->filter('[data-programmation-rule-slot-target="monthlyOccurrence"] option:selected')->attr('value'));
+    }
+
+    private function submit(string $kind, string $failure, ?string $reference = null): \Symfony\Component\DomCrawler\Crawler
+    {
+        $client = self::createClient(['debug' => false]);
         $container = self::getContainer();
         $csrf = $this->createMock(CsrfTokenManagerInterface::class);
         $csrf->method('getToken')->willReturn(new CsrfToken('submit', 'valid-token'));
@@ -128,6 +146,11 @@ final class ProgrammationFormErrorsTest extends WebTestCase
                 'durationMinutes' => '90', 'broadcastRank' => '1', 'weekOffset' => '0', 'isActive' => '1']
             : ['validFrom' => '2026-11-15', 'validUntil' => '2027-02-21', 'hasAdditionalRebroadcast' => '1'];
         $values['_token'] = $failure === 'csrf' ? 'invalid-token' : 'valid-token';
-        return $client->request('POST', '/_test/programmation-form-errors', ['audit' => $values]);
+        $crawler = $client->request('POST', '/_test/programmation-form-errors', ['audit' => $values]);
+        if ($reference !== null) {
+            TwigHtmlReference::check($reference, (string) $client->getResponse()->getContent());
+        }
+
+        return $crawler;
     }
 }

@@ -1,0 +1,1931 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>
+      Catégorie : Écoutes &amp; récits &lt;em&gt;du soir&lt;/em&gt;    </title>
+    <link rel="icon" type="image/x-icon" href="/favicon.jpg">
+          <link rel="stylesheet" href="/build/vendors-node_modules_hotwired_stimulus-webpack-helpers_dist_stimulus-webpack-helpers_js-node_-ec9711.css"><link rel="stylesheet" href="/build/app.css">
+      <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@glidejs/glide/dist/css/glide.core.min.css">
+      <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@glidejs/glide/dist/css/glide.theme.min.css">
+      <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+              <script src="/build/runtime.js" defer></script><script src="/build/vendors-node_modules_hotwired_stimulus-webpack-helpers_dist_stimulus-webpack-helpers_js-node_-ec9711.js" defer></script><script src="/build/app.js" defer></script>
+        <style>
+            @import url('https://fonts.googleapis.com/css2?family=Karla:ital,wght@0,200..800;1,200..800&family=Montserrat+Alternates:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap');
+
+            @import url('https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,100..900;1,100..900&display=swap');
+
+
+            /* =====================================================
+               BASE
+               ===================================================== */
+
+            html,
+            body {
+                width: 100%;
+                max-width: 100%;
+                margin: 0;
+                padding: 0;
+
+                overflow-x: clip;
+            }
+
+            body {
+                min-height: 100vh;
+            }
+
+
+            /* =====================================================
+               CONTENU PRINCIPAL
+               ===================================================== */
+
+            .body {
+                position: relative;
+
+                display: flex;
+                flex-direction: column;
+
+                width: 100%;
+                min-width: 0;
+
+                margin: 0;
+                padding: 0;
+
+                box-sizing: border-box;
+
+                background: linear-gradient(
+                    #E4013A,
+                    #B81C61
+                );
+
+                background-size: 100%;
+
+                color: white;
+
+                font-family:
+                    "Montserrat Alternates",
+                    sans-serif;
+
+                font-weight: 500;
+                font-style: normal;
+
+                line-height: 1.5em;
+            }
+
+
+/* =====================================================
+   DÉCHIRURE SOUS LE HEADER
+   ===================================================== */
+
+.site-layout header {
+    position: relative;
+    z-index: 2;
+}
+
+.body {
+    margin-top: -1px;
+}
+
+.top {
+    position: relative;
+
+    width: 100%;
+
+    margin: 0;
+    padding: 0;
+
+    line-height: 0;
+
+    overflow: hidden;
+}
+
+.top img {
+    display: block;
+
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+
+    margin: 0;
+    padding: 0;
+
+    vertical-align: top;
+}
+
+
+            /* =====================================================
+               LAYOUT GLOBAL VERTICAL
+               ===================================================== */
+
+            .site-layout {
+                --site-chrome-max-width: 1400px;
+                --site-chrome-gutter: 20px;
+                --site-chrome-mobile-gutter: 12px;
+
+                min-height: 100vh;
+
+                display: flex;
+                flex-direction: column;
+            }
+
+            .site-layout header {
+                flex-shrink: 0;
+
+                width: 100%;
+                min-width: 0;
+            }
+
+            .site-layout main {
+                flex: 1 0 auto;
+
+                width: 100%;
+                min-width: 0;
+            }
+
+            .site-layout footer {
+                flex-shrink: 0;
+
+                width: 100%;
+                min-width: 0;
+            }
+
+
+
+        </style>
+  </head>
+  <body class="site-layout">
+        <turbo-frame id="player" data-turbo-permanent>
+      <style>
+  .lecteur {
+    font-family: "Montserrat", sans-serif;
+    background-color: black;
+    color: white;
+
+    height: 60px;
+
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+
+    padding: 0 20px;
+
+    box-sizing: border-box;
+    overflow: hidden;
+  }
+
+  .lecteur .gauche {
+    padding: 10px;
+  }
+
+  .lecteur .direct,
+  .lecteur .sousdirect {
+    margin: 0;
+    padding: 0;
+  }
+
+  .lecteur .milieu {
+      flex: 1 1 auto;
+      min-width: 0;
+
+      display: flex;
+      justify-content: center;
+      align-items: center;
+  }
+
+  .lecteur .droite {
+    padding: 10px;
+
+    font-size: 16px;
+    font-weight: bold;
+
+    white-space: nowrap;
+  }
+
+
+  /* ============================================================
+     LECTEUR AUDIO
+     ============================================================ */
+
+
+  .lecteur .custom-audio-player {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+
+      gap: 12px;
+
+      width: auto;
+      max-width: 420px;
+
+      background: black;
+  }
+
+  .lecteur #play-pause {
+    width: 40px;
+    height: 40px;
+
+    flex-shrink: 0;
+
+    border: none;
+
+    background-color: transparent;
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: contain;
+
+    cursor: pointer;
+  }
+
+
+  /* ============================================================
+     VOLUME
+     ============================================================ */
+
+  .lecteur .volume-zone {
+      display: flex;
+      align-items: center;
+
+      flex: 0 0 auto;
+
+      gap: 8px;
+  }
+
+  .lecteur .volume-label {
+    flex: 0 0 auto;
+
+    font-size: 11px;
+    font-weight: 600;
+
+    white-space: nowrap;
+
+    opacity: 0.8;
+  }
+
+  .lecteur #volume-control {
+    flex: 0 0 180px;
+
+    width: 180px;
+    min-width: 0;
+
+    height: 5px;
+
+    margin: 0;
+
+    -webkit-appearance: none;
+    appearance: none;
+
+    background: gray;
+
+    border-radius: 5px;
+
+    cursor: pointer;
+  }
+
+  .lecteur #volume-control::-webkit-slider-thumb {
+    width: 12px;
+    height: 12px;
+
+    -webkit-appearance: none;
+
+    background: white;
+
+    border-radius: 50%;
+
+    cursor: pointer;
+  }
+
+  .lecteur #volume-control::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+
+    border: none;
+
+    background: white;
+
+    border-radius: 50%;
+
+    cursor: pointer;
+  }
+
+
+  /* ============================================================
+     PETIT DESKTOP / TABLETTE
+     ============================================================ */
+
+  @media (max-width: 1024px) {
+
+    .lecteur {
+      padding: 0 12px;
+    }
+
+    .lecteur .droite {
+      font-size: 14px;
+    }
+
+    .lecteur .custom-audio-player {
+      gap: 8px;
+    }
+  }
+
+
+  /* ============================================================
+     TABLETTE
+     ============================================================ */
+
+@media (max-width: 768px) {
+
+  .lecteur {
+    display: grid;
+
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas:
+      "gauche droite"
+      "milieu milieu";
+
+    align-items: center;
+
+    height: auto;
+
+    padding: 6px 10px;
+
+    column-gap: 10px;
+    row-gap: 5px;
+
+    overflow: visible;
+  }
+
+
+  /* =========================
+     TEXTE GAUCHE
+     ========================= */
+
+  .lecteur .gauche {
+    grid-area: gauche;
+
+    width: auto;
+
+    padding: 0;
+
+    text-align: left;
+  }
+
+  .lecteur .direct {
+    margin: 0;
+
+    font-size: 12px;
+    line-height: 1.05;
+
+    white-space: nowrap;
+  }
+
+  .lecteur .sousdirect {
+    margin: 0;
+
+    font-size: 10px;
+    line-height: 1.05;
+
+    white-space: nowrap;
+
+    opacity: .85;
+  }
+
+
+  /* =========================
+     SLOGAN DROITE
+     ========================= */
+
+  .lecteur .droite {
+    grid-area: droite;
+
+    width: auto;
+
+    padding: 0;
+
+    text-align: right;
+
+    font-size: 10px;
+    line-height: 1.1;
+    font-weight: 700;
+
+    white-space: nowrap;
+
+    opacity: .9;
+  }
+
+
+  /* =========================
+     LECTEUR CENTRÉ EN DESSOUS
+     ========================= */
+
+  .lecteur .milieu {
+    grid-area: milieu;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 100%;
+    min-width: 0;
+
+    text-align: center;
+  }
+
+  .lecteur .custom-audio-player {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: min(100%, 320px);
+
+    gap: 8px;
+  }
+
+  .lecteur #play-pause {
+    flex: 0 0 auto;
+
+    width: 32px;
+    height: 32px;
+  }
+
+  .lecteur .volume-zone {
+    display: flex;
+    align-items: center;
+
+    flex: 1 1 auto;
+
+    min-width: 0;
+
+    gap: 7px;
+  }
+
+  .lecteur .volume-label {
+    flex: 0 0 auto;
+
+    font-size: 9px;
+
+    white-space: nowrap;
+  }
+
+  .lecteur #volume-control {
+    flex: 1 1 auto;
+
+    width: auto;
+    min-width: 0;
+    max-width: 180px;
+  }
+}
+
+
+  /* ============================================================
+     PETIT MOBILE
+     ============================================================ */
+
+@media (max-width: 420px) {
+
+  .lecteur {
+    padding: 5px 7px;
+
+    column-gap: 6px;
+    row-gap: 4px;
+  }
+
+  .lecteur .direct {
+    font-size: 11px;
+  }
+
+  .lecteur .sousdirect {
+    font-size: 9px;
+  }
+
+  .lecteur .droite {
+    font-size: 8px;
+  }
+
+  .lecteur .custom-audio-player {
+    width: min(100%, 280px);
+
+    gap: 7px;
+  }
+
+  .lecteur #play-pause {
+    width: 30px;
+    height: 30px;
+  }
+
+  .lecteur .volume-label {
+    font-size: 8px;
+  }
+
+  .lecteur #volume-control {
+    max-width: 150px;
+  }
+}
+
+
+  /* ============================================================
+     TRÈS PETIT MOBILE
+     ============================================================ */
+
+  @media (max-width: 340px) {
+
+  .lecteur {
+    padding: 5px 6px;
+  }
+
+  .lecteur .direct {
+    font-size: 10px;
+  }
+
+  .lecteur .sousdirect {
+    font-size: 8px;
+  }
+
+  .lecteur .droite {
+    font-size: 7px;
+
+    white-space: normal;
+  }
+
+  .lecteur .custom-audio-player {
+    width: min(100%, 240px);
+  }
+
+  .lecteur #play-pause {
+    width: 28px;
+    height: 28px;
+  }
+
+  .lecteur #volume-control {
+    max-width: 125px;
+  }
+}
+
+
+  /* ============================================================
+     MOBILE PAYSAGE
+     ============================================================ */
+
+  @media (max-width: 900px) and (orientation: landscape) {
+
+    .lecteur .direct {
+      font-size: 12px;
+    }
+
+    .lecteur .sousdirect {
+      font-size: 11px;
+    }
+
+    .lecteur #play-pause {
+      width: 34px;
+      height: 34px;
+    }
+  }
+</style>
+
+
+<div class="lecteur">
+
+  <div class="gauche">
+    <p class="direct">
+      LE DIRECT
+    </p>
+
+    <p class="sousdirect">
+      Le programme du moment
+    </p>
+  </div>
+
+
+  <div class="milieu">
+
+    <div class="custom-audio-player">
+
+      <audio
+        id="audio-player"
+        src="https://stream.radiozinzine.org:8443/3"
+        preload="metadata"
+      ></audio>
+
+
+      <button
+        id="play-pause"
+        type="button"
+        aria-label="Lire ou mettre en pause le direct"
+        data-play-icon="/images/lecteur.png"
+        data-pause-icon="/images/bouton-pause.png"
+      ></button>
+
+
+      <div class="volume-zone">
+
+        <span class="volume-label">
+          Volume
+        </span>
+
+        <input
+          type="range"
+          id="volume-control"
+          min="0"
+          max="1"
+          step="0.01"
+          value="1"
+          aria-label="Volume du direct"
+        >
+
+      </div>
+
+    </div>
+
+  </div>
+
+
+  <div class="droite">
+    RADIO ZINZINE, UNE RADIO LIBRE !
+  </div>
+
+</div>
+
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+
+    const audio = document.getElementById("audio-player");
+    const playPauseButton = document.getElementById("play-pause");
+    const volumeControl = document.getElementById("volume-control");
+
+    if (!audio || !playPauseButton || !volumeControl) {
+      return;
+    }
+
+
+    const playIcon =
+      playPauseButton.dataset.playIcon;
+
+    const pauseIcon =
+      playPauseButton.dataset.pauseIcon;
+
+
+    function setIcon(isPlaying) {
+
+      playPauseButton.style.backgroundImage =
+        `url("${isPlaying ? pauseIcon : playIcon}")`;
+
+    }
+
+
+    function togglePlayPause() {
+
+      if (audio.paused) {
+
+        audio
+          .play()
+          .then(() => {
+            setIcon(true);
+          })
+          .catch(() => {
+            setIcon(false);
+          });
+
+      } else {
+
+        audio.pause();
+
+        setIcon(false);
+
+      }
+
+    }
+
+
+    /* ============================================================
+       ÉTAT INITIAL
+       ============================================================ */
+
+    setIcon(false);
+
+
+    /* ============================================================
+       PLAY / PAUSE
+       ============================================================ */
+
+    playPauseButton.addEventListener(
+      "click",
+      togglePlayPause
+    );
+
+
+    /* ============================================================
+       VOLUME
+       ============================================================ */
+
+    const savedVolume = parseFloat(
+      localStorage.getItem("audioVolume") || "1"
+    );
+
+    const safeVolume =
+      Number.isNaN(savedVolume)
+        ? 1
+        : Math.min(
+            1,
+            Math.max(0, savedVolume)
+          );
+
+
+    audio.volume = safeVolume;
+
+    volumeControl.value = safeVolume;
+
+
+    volumeControl.addEventListener(
+      "input",
+      function () {
+
+        const volume =
+          parseFloat(volumeControl.value);
+
+        audio.volume = volume;
+
+        localStorage.setItem(
+          "audioVolume",
+          String(volume)
+        );
+
+      }
+    );
+
+
+    /* ============================================================
+       MÉMORISER L'ÉTAT DE LECTURE
+       ============================================================ */
+
+    audio.addEventListener(
+      "play",
+      function () {
+
+        localStorage.setItem(
+          "audioWasPlaying",
+          "true"
+        );
+
+        setIcon(true);
+
+      }
+    );
+
+
+    audio.addEventListener(
+      "pause",
+      function () {
+
+        localStorage.setItem(
+          "audioWasPlaying",
+          "false"
+        );
+
+        setIcon(false);
+
+      }
+    );
+
+
+    audio.addEventListener(
+      "ended",
+      function () {
+
+        localStorage.setItem(
+          "audioWasPlaying",
+          "false"
+        );
+
+        setIcon(false);
+
+      }
+    );
+
+
+    /* ============================================================
+       REPRISE AUTOMATIQUE SI LE DIRECT ÉTAIT EN LECTURE
+       ============================================================ */
+
+    if (
+      localStorage.getItem("audioWasPlaying")
+      === "true"
+    ) {
+
+      audio
+        .play()
+        .catch(() => {
+
+          /*
+           * Certains navigateurs mobiles interdisent
+           * l'autoplay sans interaction utilisateur.
+           */
+          setIcon(false);
+
+        });
+
+    }
+
+  });
+</script>    </turbo-frame>
+        <header>
+      <style>
+    nav.site-nav,
+    nav.site-nav * {
+        box-sizing: border-box;
+    }
+
+    .site-layout > header {
+        background: #fff;
+    }
+
+    nav.site-nav {
+        position: relative;
+        z-index: 100;
+
+        display: flex;
+        align-items: center;
+
+        width: 100%;
+        max-width: var(--site-chrome-max-width);
+
+        margin-inline: auto;
+        padding-inline: var(--site-chrome-gutter);
+
+        gap: 20px;
+
+        font-family: "Montserrat Alternates", sans-serif;
+    }
+
+    nav.site-nav img {
+        display: block;
+        max-width: 100%;
+    }
+
+
+    /* ============================================================
+       LIGNE DU HAUT
+       ============================================================ */
+
+    .site-nav .nav-top {
+        display: flex;
+        align-items: center;
+
+        flex: 0 0 auto;
+
+        width: auto;
+
+        padding: 10px 0;
+
+        gap: 12px;
+    }
+
+
+    /* ============================================================
+       LOGO + DON
+       ============================================================ */
+
+    .site-nav .brand {
+        display: flex;
+        align-items: center;
+
+        min-width: 0;
+
+        gap: 12px;
+
+        flex: 0 0 auto;
+    }
+
+    .site-nav .brand img.logo {
+        width: auto;
+        height: 60px;
+
+        flex: 0 0 auto;
+    }
+
+    .site-nav .don-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+
+        min-height: 36px;
+
+        padding: 10px 12px;
+
+        border-radius: 8px;
+
+        background: #E4013A;
+        color: #fff;
+
+        box-shadow: 0 3px 5px rgba(0, 0, 0, .45);
+
+        font-family: "Montserrat", sans-serif;
+        font-size: 13px;
+        font-weight: 700;
+
+        line-height: 1;
+        text-decoration: none;
+        white-space: nowrap;
+    }
+
+    .site-nav .don-btn:hover,
+    .site-nav .don-btn.active {
+        background: #B81C61;
+    }
+
+
+    /* ============================================================
+       BURGER
+       ============================================================ */
+
+    .site-nav .burger {
+        display: none;
+
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+
+        flex: 0 0 44px;
+
+        width: 44px;
+        height: 44px;
+
+        margin-left: auto;
+        padding: 7px;
+
+        border: 0;
+
+        background: transparent;
+
+        cursor: pointer;
+    }
+
+    .site-nav .burger span {
+        display: block;
+
+        width: 26px;
+        height: 3px;
+
+        margin: 3px 0;
+
+        border-radius: 2px;
+
+        background: #E40039;
+
+        transition:
+            transform .2s ease,
+            opacity .2s ease;
+    }
+
+    .site-nav .burger[aria-expanded="true"] span:nth-child(1) {
+        transform: translateY(9px) rotate(45deg);
+    }
+
+    .site-nav .burger[aria-expanded="true"] span:nth-child(2) {
+        opacity: 0;
+    }
+
+    .site-nav .burger[aria-expanded="true"] span:nth-child(3) {
+        transform: translateY(-9px) rotate(-45deg);
+    }
+
+
+    /* ============================================================
+       MENU DESKTOP
+       ============================================================ */
+
+    .site-nav ul.nav-menu {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        flex: 1 1 auto;
+
+        width: auto;
+        min-width: 0;
+
+        margin: 0 !important;
+        padding: 0 !important;
+
+        gap: 10px;
+
+        list-style: none !important;
+
+        font-size: 21pt;
+
+        white-space: nowrap;
+    }
+
+    .site-nav ul.nav-menu li {
+        display: flex;
+        align-items: center;
+
+        min-width: 0;
+
+        margin: 0;
+        padding: 0;
+
+        list-style: none !important;
+    }
+
+    .site-nav ul.nav-menu a {
+        display: inline-flex;
+        align-items: center;
+
+        gap: 8px;
+
+        padding: 10px 8px;
+
+        color: #1C1C1A;
+
+        font-weight: 800;
+
+        text-decoration: none;
+
+        white-space: nowrap;
+    }
+
+    .site-nav ul.nav-menu a:hover,
+    .site-nav ul.nav-menu a.active {
+        color: #E40039;
+    }
+
+    .site-nav .nav-link-icon img {
+        width: auto;
+        height: 24px;
+    }
+
+    .site-nav li.sep {
+        display: flex;
+        align-items: center;
+    }
+
+    .site-nav li.sep img {
+        width: 5px;
+        height: 5px;
+    }
+
+
+    /* ============================================================
+       PETIT DESKTOP
+       ============================================================ */
+
+    @media (max-width: 1200px) {
+
+        .site-nav .nav-top {
+            padding: 8px 10px;
+        }
+
+        .site-nav .brand {
+            gap: 8px;
+        }
+
+        .site-nav .brand img.logo {
+            height: 50px;
+        }
+
+        .site-nav .don-btn {
+            min-height: 32px;
+
+            padding: 7px 9px;
+
+            font-size: 11px;
+        }
+
+        .site-nav ul.nav-menu {
+            padding: 0 10px 8px !important;
+
+            gap: 8px;
+
+            font-size: 16pt;
+        }
+
+        .site-nav ul.nav-menu a {
+            padding: 7px 6px;
+        }
+
+        .site-nav .nav-link-icon img {
+            height: 20px;
+        }
+
+        .site-nav li.sep img {
+            width: 4px;
+            height: 4px;
+        }
+    }
+
+
+    /* ============================================================
+       BURGER À PARTIR DE 900 PX
+       ============================================================ */
+
+    @media (max-width: 900px) {
+
+        nav.site-nav {
+            display: block;
+            padding-inline: 0;
+        }
+
+        .site-nav .nav-top {
+            padding: 8px var(--site-chrome-mobile-gutter);
+        }
+
+        .site-nav .brand {
+            flex: 1 1 auto;
+
+            min-width: 0;
+
+            gap: 8px;
+        }
+
+        .site-nav .brand img.logo {
+            height: 44px;
+        }
+
+        .site-nav .don-btn {
+            min-height: 34px;
+
+            padding: 8px 10px;
+
+            font-size: 12px;
+        }
+
+        .site-nav .burger {
+            display: flex;
+        }
+
+
+        /* MENU FERMÉ */
+
+        .site-nav ul.nav-menu {
+            display: none;
+
+            width: 100%;
+
+            margin: 0 !important;
+            padding: var(--site-chrome-mobile-gutter) !important;
+
+            border-top: 1px solid #eee;
+
+            font-size: 16pt;
+
+            white-space: normal;
+        }
+
+
+        /* MENU OUVERT */
+
+        .site-nav ul.nav-menu.active {
+            display: grid;
+
+            grid-template-columns:
+                repeat(2, minmax(0, 1fr));
+
+            gap: 8px 12px;
+        }
+
+        .site-nav ul.nav-menu li {
+            display: flex;
+
+            width: 100%;
+            min-width: 0;
+        }
+
+        .site-nav ul.nav-menu a {
+            display: flex;
+
+            width: 100%;
+            min-width: 0;
+
+            padding: 10px 8px;
+
+            justify-content: center;
+
+            text-align: center;
+
+            white-space: normal;
+
+            overflow-wrap: anywhere;
+        }
+
+        .site-nav li.sep {
+            display: none !important;
+        }
+    }
+
+
+    /* ============================================================
+       MOBILE
+       ============================================================ */
+
+    @media (max-width: 600px) {
+
+        .site-nav .nav-top {
+            padding: 7px 9px;
+        }
+
+        .site-nav .brand {
+            gap: 6px;
+        }
+
+        .site-nav .brand img.logo {
+            height: 40px;
+        }
+
+        .site-nav .don-btn {
+            min-height: 30px;
+
+            padding: 6px 8px;
+
+            font-size: 10px;
+        }
+
+        .site-nav .burger {
+            flex-basis: 38px;
+
+            width: 38px;
+            height: 38px;
+
+            padding: 5px;
+        }
+
+        .site-nav .burger span {
+            width: 23px;
+        }
+
+        /*
+         * À 522 px comme sur ton test :
+         * une seule colonne.
+         *
+         * Plus aucun risque que "Radio Zinzine" ou
+         * "Infos du soir" débordent vers la droite.
+         */
+        .site-nav ul.nav-menu.active {
+            grid-template-columns: 1fr;
+        }
+
+        .site-nav ul.nav-menu {
+            padding: 8px 12px 12px !important;
+
+            font-size: 15pt;
+        }
+
+        .site-nav ul.nav-menu a {
+            padding: 8px;
+        }
+    }
+
+
+    /* ============================================================
+       TRÈS PETIT MOBILE
+       ============================================================ */
+
+    @media (max-width: 380px) {
+
+        .site-nav .brand img.logo {
+            height: 35px;
+        }
+
+        .site-nav .don-btn {
+            padding: 5px 6px;
+
+            font-size: 9px;
+        }
+
+        .site-nav .burger {
+            flex-basis: 34px;
+
+            width: 34px;
+            height: 34px;
+        }
+
+        .site-nav .burger span {
+            width: 21px;
+        }
+    }
+
+
+    /* ============================================================
+       PAYSAGE
+       ============================================================ */
+
+    @media (max-width: 900px) and (orientation: landscape) {
+
+        .site-nav .nav-top {
+            padding: 6px 10px;
+        }
+
+        .site-nav .brand img.logo {
+            height: 40px;
+        }
+
+        .site-nav ul.nav-menu.active {
+            max-height: 60vh;
+
+            overflow-y: auto;
+
+            -webkit-overflow-scrolling: touch;
+        }
+    }
+</style>
+<nav class="site-nav">
+    <div class="nav-top">
+    <div class="brand">
+      <img class="logo" src="/images/logo.gif" alt="Logo de Radio Zinzine">
+        <a class="
+          don-btn
+          
+        " href="/don">
+          FAIRE UN DON
+        </a>
+      </div>
+      <button class="burger" type="button" aria-label="Ouvrir ou fermer le menu" aria-expanded="false" aria-controls="mainMenu" onclick="
+          const nav = this.closest('nav');
+          const menu = nav.querySelector('#mainMenu');
+          
+          const isOpen =
+          menu.classList.toggle('active');
+          
+          this.setAttribute(
+          'aria-expanded',
+          isOpen ? 'true' : 'false'
+          );
+        ">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+    </div>
+        <ul class="nav-menu" id="mainMenu">
+      <li>
+        <a class="" href="/">
+          Accueil
+        </a>
+      </li>
+      <li class="sep" aria-hidden="true">
+        <img src="/images/puce-rond-rouge.gif" alt=""></li>
+        <li>
+          <a class="" href="/radio">
+            Radio Zinzine
+          </a>
+        </li>
+        <li class="sep" aria-hidden="true">
+          <img src="/images/puce-rond-rouge.gif" alt=""></li>
+          <li>
+            <a class="
+              nav-link-icon
+              
+            " href="/emission/recherche">
+              <span>
+                Émissions
+              </span>
+              <img src="/images/ico-recherche.gif" alt=""></a>
+            </li>
+            <li class="sep" aria-hidden="true">
+              <img src="/images/puce-rond-rouge.gif" alt=""></li>
+              <li>
+                <a class="" href="/infos">
+                  Infos du soir
+                </a>
+              </li>
+              <li class="sep" aria-hidden="true">
+                <img src="/images/puce-rond-rouge.gif" alt=""></li>
+                <li>
+                  <a class="" href="/programme">
+                    Programme
+                  </a>
+                </li>
+                <li class="sep" aria-hidden="true">
+                  <img src="/images/puce-rond-rouge.gif" alt=""></li>
+                  <li>
+                    <a class="" href="/annonce/">
+                      Annonces
+                    </a>
+                  </li>
+                </ul>
+              </nav>
+            </li>
+          </li>
+        </li>
+      </li>
+          </header>
+        <main class="body">
+      <div class="top">
+        <img src="/images/bottom-header.gif" alt="">
+      </div>
+      <style>
+  /* ====== Layout global ====== */
+  .catblock,
+  .catblock *{
+    box-sizing: border-box;
+  }
+
+  .catblock{
+    background: linear-gradient(#E4013A, #B81C61);
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    font-family: "Montserrat Alternates", sans-serif;
+    font-weight: 700;
+    font-style: normal;
+    color: white;
+    line-height: 1.5em;
+  }
+
+  .top img{
+    width: 100%;
+    display: block;
+  }
+
+  /* ====== Fiche catégorie ====== */
+  .fiche-emission{
+    max-width: 900px;
+    width: calc(100% - 32px);
+    margin: 2rem auto;
+    background-color: #fff;
+    color: #1C1C1A;
+    border-radius: 12px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    padding: 1.5rem;
+    font-family: "Montserrat Alternates", sans-serif;
+  }
+
+  .bloc-haut{
+    display: flex;
+    gap: 1.5rem;
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .bloc-image img{
+    width: 200px;
+    border-radius: 6px;
+    object-fit: cover;
+    max-width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  .bloc-texte{
+    flex: 1;
+    min-width: 0;
+  }
+
+  .bloc-texte h1{
+    font-size: 1.6rem;
+    margin-bottom: 1rem;
+    color: #E40039;
+    overflow-wrap: anywhere;
+  }
+
+  .descriptif{
+    font-size: 1rem;
+    line-height: 1.6;
+    margin: 15px;
+    overflow-wrap: anywhere;
+  }
+
+  .btn-back{
+    display: inline-block;
+    margin-bottom: 1rem;
+    color: #E40039;
+    font-weight: bold;
+    text-decoration: none;
+  }
+
+  .btn-back:hover{
+    text-decoration: underline;
+  }
+
+  .bottom img{
+    width: 100%;
+    display: block;
+    margin: 0;
+    padding: 0;
+  }
+
+  /* ====== Section émissions (fond blanc sans “double wrapper”) ====== */
+  .emissionsdelacategorie{
+    background: #fff;      /* ✅ fond blanc de la section */
+    color: #1C1C1A;
+    padding: 24px 0 10px;  /* espace autour des résultats */
+  }
+
+  /* ✅ On “neutralise” le wrapper blanc du partial pour éviter le double fond/padding */
+  .emissionsdelacategorie .results{
+    background: transparent;
+    padding: 0;
+  }
+
+  .emissionsdelacategorie .results-inner{
+    max-width: 1200px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 0 16px;
+  }
+
+  .more-link{
+    text-align: center;
+    padding: 0 16px 24px;
+    font-family: "Montserrat", sans-serif;
+  }
+
+  .more-link a{
+    color: #E40039;
+    font-weight: 800;
+    text-decoration: none;
+  }
+
+  .more-link a:hover{
+    color: #000;
+  }
+
+  /* ====== Responsive ====== */
+  @media (max-width: 768px){
+    .fiche-emission{
+      width: calc(100% - 24px);
+      padding: 1rem;
+      margin: 1rem auto;
+    }
+
+    .bloc-haut{
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .bloc-image img{
+      width: min(320px, 100%);
+    }
+
+    .bloc-texte{
+      text-align: center; /* titre centré */
+    }
+
+    /* ✅ texte plus lisible */
+    .bloc-texte .descriptif{
+      text-align: left;
+      font-size: 0.95rem;
+      line-height: 1.55;
+      margin: 12px 0;
+    }
+
+    .bloc-texte h1{
+      font-size: 1.3rem;
+    }
+  }
+</style>
+
+<div class="catblock">
+  <div class="fiche-emission">
+    <a href="/" class="btn-back">← Retour</a>
+
+    <div class="bloc-haut">
+      <div class="bloc-image">
+                  <img src="/images/emission-zinzine.jpg" alt="Image par défaut">
+              </div>
+
+      <div class="bloc-texte">
+        <h1>Écoutes &amp; récits &lt;em&gt;du soir&lt;/em&gt;</h1>
+        <div class="descriptif">
+          <p><a href="/archives?theme=radio&amp;annee=2026"><strong>À réécouter</strong></a> &amp; partager</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <img src="/images/top-content-dechire-D.gif" alt="">
+  </div>
+</div>
+
+<div class="emissionsdelacategorie">
+  <style>
+  .results{
+    background: #fff;
+    width: 100%;
+    padding: 24px 16px 48px;
+    overflow-x: hidden;
+  }
+
+  .results,
+.results *{
+  box-sizing: border-box;
+}
+
+
+  /* ✅ UN SEUL conteneur centré */
+  .results-inner{
+    max-width: 1200px;
+    width: 100%;
+    margin: 0 auto;
+  }
+
+  .results h2{
+    color: #E4013A;
+    font-size: 24px;
+    margin: 0 0 18px 0;
+    text-align: center;
+    font-family: "Montserrat Alternates", sans-serif;
+    font-weight: 900;
+  }
+
+  .no-results{
+    text-align: center;
+    color: #666;
+    padding: 30px 0;
+    font-style: italic;
+    font-family: "Montserrat", sans-serif;
+  }
+
+  /* Pagination */
+  .pagination{
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 0 18px;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .pagination a,
+  .pagination span{
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 38px;
+    height: 38px;
+    padding: 0 10px;
+    border-radius: 8px;
+    text-decoration: none;
+    font-family: "Montserrat Alternates", sans-serif;
+    font-weight: 800;
+    color: #E4013A;
+  }
+
+  .pagination a{
+    background: #fff;
+    box-shadow: 0 4px 8px rgba(0,0,0,0.08);
+  }
+
+  .pagination a:hover{
+    background: #E4013A;
+    color: #fff;
+  }
+
+  .pagination .current,
+  .pagination span.current{
+    background: #E4013A;
+    color: #fff;
+    box-shadow: 0 4px 8px rgba(0,0,0,0.10);
+  }
+
+  .pagination .disabled,
+  .pagination span.disabled{
+    opacity: 0.45;
+  }
+
+  .pagination button{
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 38px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 8px;
+  text-decoration: none;
+  font-family: "Montserrat Alternates", sans-serif;
+  font-weight: 800;
+  color: #E4013A;
+
+  background: #fff;
+  box-shadow: 0 4px 8px rgba(0,0,0,0.08);
+  border: 0;
+  cursor: pointer;
+}
+
+.pagination button:hover{
+  background: #E4013A;
+  color: #fff;
+}
+
+.pagination button.active{
+  background: #E4013A;
+  color: #fff;
+  box-shadow: 0 4px 8px rgba(0,0,0,0.10);
+}
+
+.pagination button:disabled{
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.alphabet-pagination{
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  width: 100%;
+  padding: 12px 0 18px;
+}
+
+.alphabet-pagination a{
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  border: 2px solid #E4013A;
+  border-radius: 7px;
+  background: #fff;
+  color: #E4013A;
+  font-family: "Montserrat Alternates", sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+  text-decoration: none;
+  transition: all .2s ease;
+}
+
+.alphabet-pagination a:hover,
+.alphabet-pagination a.active{
+  background: #E4013A;
+  color: #fff;
+}
+
+
+
+  @media (max-width: 480px){
+
+      .alphabet-pagination{
+    gap: 4px;
+  }
+
+  .alphabet-pagination a{
+    min-width: 30px;
+    height: 30px;
+    padding: 0 6px;
+    font-size: 12px;
+  }
+    .pagination{
+      gap: 4px;
+      padding-left: 8px;
+      padding-right: 8px;
+    }
+
+     .pagination a,
+  .pagination span,
+  .pagination button{
+    min-width: 34px;
+    height: 34px;
+    padding: 0 8px;
+    font-size: 14px;
+  }
+  }
+</style>
+<div class="results">
+  <div class="results-inner">
+          <p class="no-results">
+        Aucune émission trouvée dans cette catégorie.
+      </p>
+      </div>
+</div>
+
+  <div class="more-link">
+    Vous en voulez plus ? <a href="/emission/recherche">Voir toutes les émissions</a>
+  </div>
+</div>
+    </main>
+        <footer>
+      <style>
+.site-layout > footer {
+  background:#1C1C1A;
+}
+
+/* ===== Footer – base ===== */
+.footer{
+  font-family:"Montserrat", sans-serif;
+  font-weight:400;
+  color:#fff;
+  font-size:14px;
+
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  align-items:center;
+
+  width:100%;
+  max-width:var(--site-chrome-max-width);
+  margin-inline:auto;
+  padding:12px var(--site-chrome-gutter);
+  gap: 6px 12px;
+  box-sizing:border-box;
+}
+
+.footer a{
+  color:#fff;
+  text-decoration:none;
+}
+.footer a:hover{
+  color:#E40039;
+}
+
+.footer > div{
+  margin: 4px 6px;
+  white-space: nowrap;
+}
+
+/* ===== Mobile portrait : grille compacte ===== */
+@media (max-width: 900px){
+  .footer{
+    padding-inline:var(--site-chrome-mobile-gutter);
+  }
+}
+
+@media (max-width: 560px){
+  .footer{
+    display:grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));   /* 👈 2 liens par ligne */
+    gap: 6px 12px;
+    justify-items:start;
+    font-size:13px;
+  }
+
+  /* Bloc titre/version en pleine largeur */
+  .footer > div:first-child{
+    grid-column: 1 / -1;
+    text-align:center;
+    margin-bottom:6px;
+    white-space:normal;
+  }
+
+  .footer > div{
+    margin: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* ===== Mobile paysage : encore plus condensé ===== */
+@media (max-width: 900px) and (orientation: landscape){
+  .footer{
+    grid-template-columns: repeat(3, minmax(0, 1fr)); /* 👈 3 colonnes en paysage */
+    font-size:12.5px;
+    gap: 4px 10px;
+  }
+
+  .footer > div:first-child{
+    grid-column: 1 / -1;
+  }
+}
+
+</style>
+<div class='footer'>
+    <div>
+        Radio Zinzine Saint Hippolyte F-04300 Limans v1.0.138
+    </div>
+    <div>
+        <a href="/contacts">
+        Contacts
+    </a>
+    </div>
+    <div>
+        <a href="/mentions">
+        Mentions légales
+    </a>
+    </div>
+    <div>
+        <a href="/amis">
+        Sites amis
+    </a>
+    </div>
+    <div>
+        <a href="/aide">
+        Aide à l'écoute
+    </a>
+    </div>
+    <div>
+        <a href="/zone">
+            Zone d'écoute
+        </a>
+    </div>
+    <div>
+    <a href="https://www.radiozinzineaix.org/" target="_blank">
+                Radio Zinzine Aix</a>
+    </div>
+    <div>
+        <a href="/admin/">
+            Admin
+        </a>
+    </div>
+</div>
+    </footer>
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@glidejs/glide"></script>
+  </body>
+</html>

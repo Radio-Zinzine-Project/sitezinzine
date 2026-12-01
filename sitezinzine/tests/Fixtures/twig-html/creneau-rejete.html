@@ -1,0 +1,319 @@
+<style>
+.main-content .programmation-rule-form *{
+  box-sizing: border-box;
+}
+
+.main-content .programmation-rule-form{
+  font-family: "Montserrat Alternates", sans-serif;
+  --admin-content-width: var(--admin-width-editorial-form);
+  margin-block: 18px 28px;
+  padding: 16px 16px;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.08);
+  color: #1C1C1A;
+}
+
+.main-content .programmation-rule-form h1{
+  margin: 0 0 12px 0;
+  text-align: center;
+  color: #E4013A;
+  font-weight: 900;
+  font-size: 22px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.main-content .programmation-rule-form .rule-context{
+  margin-bottom: 14px;
+  overflow-wrap: anywhere;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fafafa;
+  border: 1px solid #ececec;
+  font-size: 14px;
+}
+
+.main-content .programmation-rule-form form{
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.main-content .programmation-rule-form .grid{
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.main-content .programmation-rule-form .field{
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.main-content .programmation-rule-form label{
+  margin: 0 0 6px 0;
+  font-weight: 800;
+  color: #333;
+  font-size: 14px;
+}
+
+.programmation-rule-form .time-inline{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  width:100%;
+}
+
+.programmation-rule-form .time-inline select{
+  flex:1 1 0;
+  min-width:0;
+}
+
+.programmation-rule-form .time-separator{
+  flex:0 0 auto;
+  font-weight:700;
+  font-size:1.1rem;
+  line-height:1;
+}
+
+.main-content .programmation-rule-form input[type="number"],
+.main-content .programmation-rule-form input[type="time"],
+.main-content .programmation-rule-form select{
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  font-size: 15px;
+  background: #fff;
+}
+
+.main-content .programmation-rule-form input:focus,
+.main-content .programmation-rule-form select:focus{
+  outline: none;
+  border-color: #E4013A;
+  box-shadow: 0 0 0 3px rgba(228, 1, 58, 0.15);
+}
+
+.main-content .programmation-rule-form .field ul{
+  margin: 6px 0 0 0;
+  padding-left: 18px;
+  color: #b30021;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.main-content .programmation-rule-form .field small{
+  display: block;
+  margin-top: 6px;
+  color: #666;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.main-content .programmation-rule-form .checkline{
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #ddd;
+  border-radius: 10px;
+  background: #fafafa;
+}
+
+.main-content .programmation-rule-form .checkline input[type="checkbox"]{
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #E4013A;
+}
+
+.main-content .programmation-rule-form .actions{
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.main-content .programmation-rule-form button,
+.main-content .programmation-rule-form input[type="submit"],
+.main-content .programmation-rule-form .btn-back{
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 26px;
+  text-align: center;
+  text-decoration: none;
+  font-weight: 900;
+  cursor: pointer;
+  transition: background-color .2s ease;
+}
+
+.main-content .programmation-rule-form button,
+.main-content .programmation-rule-form input[type="submit"]{
+  background: #E4013A;
+  color: #fff;
+}
+
+.main-content .programmation-rule-form button:hover,
+.main-content .programmation-rule-form input[type="submit"]:hover{
+  background: #b30021;
+}
+
+.main-content .programmation-rule-form .btn-back{
+  background: #f3f3f3;
+  color: #1C1C1A;
+}
+
+.main-content .programmation-rule-form .btn-back:hover{
+  background: #e2e2e2;
+}
+
+@media (max-width: 960px){
+  .main-content .programmation-rule-form{
+    margin-block: 14px 22px;
+    padding: 14px 12px;
+  }
+
+  .main-content .programmation-rule-form .grid{
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 420px){
+  .main-content .programmation-rule-form{
+    margin-block: 10px 16px;
+    padding: 12px 10px;
+    border-radius: 10px;
+  }
+
+  .main-content .programmation-rule-form h1{
+    font-size: 18px;
+  }
+
+  .main-content .programmation-rule-form label{
+    font-size: 13px;
+  }
+
+  .main-content .programmation-rule-form input[type="number"],
+  .main-content .programmation-rule-form input[type="time"],
+  .main-content .programmation-rule-form select{
+    padding: 9px 10px;
+    font-size: 14px;
+  }
+
+  .main-content .programmation-rule-form .checkline{
+    padding: 9px 10px;
+  }
+}
+</style>
+<div class="admin-content-gutters">
+<div class="programmation-rule-form admin-content-container">
+  <h1>
+    Modifier la programmation
+  </h1>
+  <div class="rule-context">
+    <strong>
+      Règle :
+    </strong>
+    Catégorie règle N° ?
+  </div>
+  <form name="audit" method="post" data-controller="programmation-rule-slot">
+      <div class="field" role="alert">
+      <div class="alert alert-danger d-block" id="audit_error1">La modification de programmation a été refusée.</div>
+    </div>
+    <div class="grid">
+    <div class="field">
+      <label class="form-label required" for="audit_recurrenceType">Type de récurrence</label>
+      <select id="audit_recurrenceType" name="audit[recurrenceType]" data-programmation-rule-slot-target="recurrenceType" data-action="change-&gt;programmation-rule-slot#toggleRecurrenceFields" class="form-select"><option value="weekly">Hebdomadaire</option><option value="monthly" selected="selected">Mensuelle</option></select>
+      
+    </div>
+    <div class="field" data-programmation-rule-slot-target="monthlyOccurrenceWrapper">
+      <label class="form-label" for="audit_monthlyOccurrence">Position dans le mois</label>
+      <select id="audit_monthlyOccurrence" name="audit[monthlyOccurrence]" data-programmation-rule-slot-target="monthlyOccurrence" class="form-select"><option value="">Choisir une occurrence</option><option value="1">1er</option><option value="2">2e</option><option value="3" selected="selected">3e</option><option value="4">4e</option><option value="-1">Dernier</option></select>
+      
+          </div>
+  </div>
+  <div class="field" data-programmation-rule-slot-target="monthIntervalWrapper">
+    <label class="form-label" for="audit_monthInterval">Rythme mensuel</label>
+    <select id="audit_monthInterval" name="audit[monthInterval]" data-programmation-rule-slot-target="monthInterval" class="form-select"><option value="1" selected="selected">Tous les mois</option><option value="2">Tous les 2 mois</option><option value="3">Tous les 3 mois</option><option value="4">Tous les 4 mois</option></select>
+    
+      </div>
+  <div class="grid">
+    <div class="field">
+      <label class="form-label required" for="audit_dayOfWeek">Jour</label>
+      <select id="audit_dayOfWeek" name="audit[dayOfWeek]" required="required" class="form-select"><option value="">Choisir un jour</option><option value="2">Mardi</option><option value="3">Mercredi</option><option value="4">Jeudi</option><option value="5">Vendredi</option><option value="6">Samedi</option><option value="7" selected="selected">Dimanche</option><option value="1">Lundi</option></select>
+      
+              <small>
+          Affichage en semaine radio : mardi → lundi.
+        </small>
+          </div>
+    <div class="field">
+      <legend class="col-form-label required">Heure de début</legend>
+      <div class="time-inline">
+        <select id="audit_startTime_hour" name="audit[startTime][hour]" class="form-select"><option value="0">00</option><option value="1">01</option><option value="2">02</option><option value="3">03</option><option value="4">04</option><option value="5">05</option><option value="6">06</option><option value="7">07</option><option value="8">08</option><option value="9">09</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option><option value="20">20</option><option value="21">21</option><option value="22" selected="selected">22</option><option value="23">23</option></select>
+        <span class="time-separator">
+          :
+        </span>
+        <select id="audit_startTime_minute" name="audit[startTime][minute]" class="form-select"><option value="0" selected="selected">00</option><option value="5">05</option><option value="10">10</option><option value="15">15</option><option value="20">20</option><option value="25">25</option><option value="30">30</option><option value="35">35</option><option value="40">40</option><option value="45">45</option><option value="50">50</option><option value="55">55</option></select>
+      </div>
+      
+    </div>
+  </div>
+  <div class="grid">
+    <div class="field">
+      <label for="audit_durationMinutes" class="form-label required">Durée (minutes)</label>
+      <input type="number"             id="audit_durationMinutes" name="audit[durationMinutes]" required="required" min="1" class="form-control is-invalid" value="90" />
+      <div class="invalid-feedback d-block" id="audit_durationMinutes_error1">Erreur du champ témoin.</div>
+    </div>
+    <div class="field">
+      <label class="form-label required" for="audit_broadcastRank">Ordre de diffusion</label>
+      <select id="audit_broadcastRank" name="audit[broadcastRank]" class="form-select"><option value="1" selected="selected">1re diffusion</option><option value="2">1re rediffusion</option><option value="3">2e rediffusion</option><option value="4">3e rediffusion</option></select>
+      
+              <small>
+          Choisis s’il s’agit de la diffusion principale ou d’une rediffusion.
+        </small>
+          </div>
+  </div>
+  <div class="grid">
+    <div class="field" data-programmation-rule-slot-target="weekOffsetWrapper">
+      <label class="form-label required" for="audit_weekOffset">Décalage en semaines radio</label>
+      <select id="audit_weekOffset" name="audit[weekOffset]" data-programmation-rule-slot-target="weekOffset" class="form-select"><option value="0" selected="selected">Même semaine radio</option><option value="1">Semaine radio suivante</option><option value="2">2 semaines radio plus tard</option><option value="3">3 semaines radio plus tard</option><option value="4">4 semaines radio plus tard</option></select>
+      
+              <small>
+          Choisis à combien de semaines radio de distance cette diffusion doit être placée.
+        </small>
+          </div>
+    <div class="field" data-programmation-rule-slot-target="weekParityWrapper">
+      <label class="form-label" for="audit_weekParity">Rythme hebdomadaire</label>
+      <select id="audit_weekParity" name="audit[weekParity]" data-programmation-rule-slot-target="weekParity" class="form-select"><option value="">Toutes les semaines</option><option value="even">Semaines paires</option><option value="odd">Semaines impaires</option></select>
+      
+              <small>
+          Laisser vide pour une diffusion toutes les semaines.
+        </small>
+          </div>
+  </div>
+  <div class="field">
+    <div class="checkline">
+      <div class="form-check"><input type="checkbox" id="audit_isActive" name="audit[isActive]" class="form-check-input" value="1" checked="checked" />
+        <label class="form-check-label" for="audit_isActive">Actif</label></div>
+      
+    </div>
+    
+  </div>
+  <input type="hidden" id="audit__token" name="audit[_token]" data-controller="csrf-protection" value="valid-token" />
+  <div class="actions">
+    <button type="submit" id="audit_Sauvegarder" name="audit[Sauvegarder]" class="btn-primary btn">Sauvegarder</button>
+    <a href="/admin/programmationRule/42/slots/" class="btn-back">
+      Retour aux créneaux
+    </a>
+  </div>
+  </form>
+</div>
+</div>
