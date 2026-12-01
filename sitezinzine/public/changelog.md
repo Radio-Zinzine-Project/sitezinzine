@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.0.139] - 2026-12-xx
+### Ajouts
+### Corrections
+- Harmonisation de la gestion des dépendances JavaScript autour de Yarn Classic 1.22.22.
+  - Suppression du fichier `package-lock.json` devenu redondant.
+  - Conservation d'un unique fichier de verrouillage `yarn.lock`.
+  - Uniformisation de la résolution des dépendances entre le développement Windows et les builds Docker Linux.
+- Mise à jour ciblée de `cross-spawn` de la version 7.0.6 vers la version 7.1.2.
+  - Correction de la vulnérabilité critique CVE-2026-137199.
+  - Correction de la vulnérabilité complémentaire GHSA-w3gc-668g-rf8f.
+  - Conservation des versions de Webpack CLI, Vite et des autres dépendances JavaScript.
+  - Validation des installations verrouillées et des compilations Encore sous Windows et Docker Linux.
+
+
 ## [1.0.138] - 2026-12-01
 ### Ajouts
 #### Tests et non-régression
