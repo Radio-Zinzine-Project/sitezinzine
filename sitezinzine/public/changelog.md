@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.0.138] - 2026-11-xx
+## [1.0.138] - 2026-12-01
 ### Ajouts
 #### Tests et non-régression
 - Renforcement de la couverture des templates Twig avec 14 nouveaux cas de test ciblés :
