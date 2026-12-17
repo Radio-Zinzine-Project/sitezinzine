@@ -173,7 +173,8 @@ class EvenementControllerTest extends WebTestCase
         $form['evenement[dateFin]'] = '2026-11-02';
         $form['evenement[horaire]'] = '18h';
         $form['evenement[prix]'] = '5 euros';
-        $form['evenement[presentation]'] = 'Présentation création';
+        $presentation = '<h2>Rencontre fictive</h2><p>Entrée <strong>libre</strong> &amp; gratuite.</p>';
+        $form['evenement[presentation]'] = $presentation;
         $form['evenement[contact]'] = 'creation@example.com';
         $form['evenement[type]'] = 'emission';
 
@@ -183,6 +184,8 @@ class EvenementControllerTest extends WebTestCase
             '/admin/evenement/'
         );
 
+        $editorId = $editor->getId();
+        $this->entityManager->clear();
         $created = $this->entityManager
             ->getRepository(Evenement::class)
             ->findOneBy([
@@ -190,6 +193,7 @@ class EvenementControllerTest extends WebTestCase
             ]);
 
         $this->assertNotNull($created);
+        $this->assertSame($presentation, $created->getPresentation());
 
         $this->assertFalse(
             $created->isSoftDelete()
@@ -204,7 +208,7 @@ class EvenementControllerTest extends WebTestCase
         );
 
         $this->assertSame(
-            $editor->getId(),
+            $editorId,
             $created->getUser()?->getId()
         );
 
@@ -280,7 +284,8 @@ class EvenementControllerTest extends WebTestCase
         $form['evenement[dateFin]'] = '2026-12-02';
         $form['evenement[horaire]'] = '19h';
         $form['evenement[prix]'] = 'Libre';
-        $form['evenement[presentation]'] = 'Présentation modifiée';
+        $presentation = '<p>Programme révisé</p><ol><li>Accueil</li><li><em>Table ronde</em></li></ol>';
+        $form['evenement[presentation]'] = $presentation;
         $form['evenement[contact]'] = 'modifie@example.com';
         $form['evenement[type]'] = 'table ronde';
 
@@ -290,11 +295,13 @@ class EvenementControllerTest extends WebTestCase
             '/admin/evenement/'
         );
 
+        $this->entityManager->clear();
         $updated = $this->entityManager
             ->getRepository(Evenement::class)
             ->find($evenementId);
 
         $this->assertNotNull($updated);
+        $this->assertSame($presentation, $updated->getPresentation());
 
         $this->assertSame(
             $titre,
@@ -309,6 +316,42 @@ class EvenementControllerTest extends WebTestCase
         $this->assertNotNull(
             $updated->getUpdateAt()
         );
+    }
+
+    public function testInvalidEndDateKeepsSubmittedHtmlInTheFormOnly(): void
+    {
+        $editor = $this->createEditor();
+        $evenement = $this->createEvenement(user: $editor);
+        $initial = '<p>Programme <strong>confirmé</strong>.</p>';
+        $evenement->setPresentation($initial);
+        $this->entityManager->flush();
+        $id = $evenement->getId();
+        $storedEnd = $evenement->getDateFin()->format('Y-m-d H:i:s');
+        $this->client->loginUser($editor);
+
+        $edition = $this->client->request('GET', '/admin/evenement/'.$id.'/edit');
+        self::assertResponseIsSuccessful();
+        $form = $edition->filter('form[name="evenement"]')->form();
+        self::assertSame($initial, $form->get('evenement[presentation]')->getValue());
+        $submitted = '<p>Programme provisoire <em>à revoir</em>.</p>';
+        $form['evenement[presentation]'] = $submitted;
+        $form['evenement[dateDebut]'] = '2099-06-02';
+        $form['evenement[dateFin]'] = '2099-06-01';
+        $rejected = $this->client->submit($form);
+
+        self::assertContains($this->client->getResponse()->getStatusCode(), [200, 422]);
+        self::assertStringContainsString(
+            'La date de fin doit être postérieure ou égale à la date de début.',
+            $rejected->filter('form[name="evenement"]')->text(),
+        );
+        self::assertSame($submitted, $rejected->filter('form[name="evenement"]')
+            ->form()->get('evenement[presentation]')->getValue());
+
+        $this->entityManager->clear();
+        $stored = $this->entityManager->find(Evenement::class, $id);
+        self::assertInstanceOf(Evenement::class, $stored);
+        self::assertSame($initial, $stored->getPresentation());
+        self::assertSame($storedEnd, $stored->getDateFin()->format('Y-m-d H:i:s'));
     }
 
     public function testEditAssignsCurrentUserWhenEventHasNoUser(): void

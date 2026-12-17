@@ -216,6 +216,7 @@ class EmissionType extends AbstractType
                         ),
             ])
             ->add('titre', TextType::class, [
+                'empty_data' => '',
                 'label' => 'Titre de l\'émission  (obligatoire)',
             ])
             ->add('keyword', TextType::class, [

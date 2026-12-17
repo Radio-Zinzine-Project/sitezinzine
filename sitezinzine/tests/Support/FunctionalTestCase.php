@@ -13,7 +13,10 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
 abstract class FunctionalTestCase extends WebTestCase
 {
@@ -67,6 +70,24 @@ abstract class FunctionalTestCase extends WebTestCase
         $this->entityManager->flush();
 
         return $user;
+    }
+
+    protected function csrfToken(string $id): string
+    {
+        $session = $this->client->getSession();
+        self::assertNotNull($session);
+        $request = Request::create('http://localhost/');
+        $request->setSession($session);
+        $container = static::getContainer();
+        $stack = $container->get(RequestStack::class);
+        $stack->push($request);
+
+        try {
+            return $container->get(CsrfTokenManagerInterface::class)->getToken($id)->getValue();
+        } finally {
+            $stack->pop();
+            $session->save();
+        }
     }
 
     protected function createCategory(): Categories

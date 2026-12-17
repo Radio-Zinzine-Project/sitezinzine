@@ -100,8 +100,10 @@ class AnnonceAdminController extends AbstractController
     }
 
     #[Route('/{id}', name: 'softDelete', methods: ['DELETE'], requirements: ['id' => Requirement::DIGITS])]
-    public function remove(Annonce $annonce, EntityManagerInterface $em)
+    public function remove(Annonce $annonce, Request $request, EntityManagerInterface $em)
     {
+        $this->denyInvalidModerationToken($request, 'delete_annonce_'.$annonce->getId());
+
         $annonce->setSoftDelete(true);
 
         $em->flush();
@@ -110,8 +112,10 @@ class AnnonceAdminController extends AbstractController
     }
 
     #[Route('/{id}/valid', name: 'valid', methods: ['POST'], requirements: ['id' => Requirement::DIGITS])]
-    public function valid(Annonce $annonce, EntityManagerInterface $em)
+    public function valid(Annonce $annonce, Request $request, EntityManagerInterface $em)
     {
+        $this->denyInvalidModerationToken($request, 'valid_annonce_'.$annonce->getId());
+
         $annonce->setValid(true);
 
         $em->flush();
@@ -120,12 +124,22 @@ class AnnonceAdminController extends AbstractController
     }
 
     #[Route('/{id}/unvalid', name: 'unvalid', methods: ['POST'], requirements: ['id' => Requirement::DIGITS])]
-    public function unvalid(Annonce $annonce, EntityManagerInterface $em)
+    public function unvalid(Annonce $annonce, Request $request, EntityManagerInterface $em)
     {
+        $this->denyInvalidModerationToken($request, 'unvalid_annonce_'.$annonce->getId());
+
         $annonce->setValid(false);
 
         $em->flush();
         $this->addFlash('success', 'L\'annonce a bien été dé-validé');
         return $this->redirectToRoute('admin.annonce.index');
+    }
+
+    private function denyInvalidModerationToken(Request $request, string $tokenId): void
+    {
+        $token = $request->request->all()['_token'] ?? null;
+        if (!is_string($token) || !$this->isCsrfTokenValid($tokenId, $token)) {
+            throw $this->createAccessDeniedException('Jeton CSRF invalide.');
+        }
     }
 }

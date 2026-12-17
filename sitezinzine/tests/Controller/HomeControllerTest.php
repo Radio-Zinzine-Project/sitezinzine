@@ -60,6 +60,7 @@ class HomeControllerTest extends WebTestCase
     public function testShowEvenement(): void
     {
         $evenement = new Evenement();
+        $presentation = '<h2>Programme fictif</h2><p>Une <em>rencontre</em> ouverte à tous.</p>';
 
         $evenement
             ->setTitre('Test Event')
@@ -71,7 +72,7 @@ class HomeControllerTest extends WebTestCase
             ->setDateFin(new \DateTime('tomorrow'))
             ->setHoraire('10:00 AM')
             ->setPrix('Free')
-            ->setPresentation('This is a test event.')
+            ->setPresentation($presentation)
             ->setContact('contact@test.com')
             ->setType('Public')
             ->setValid(true)
@@ -81,7 +82,7 @@ class HomeControllerTest extends WebTestCase
         $this->entityManager->persist($evenement);
         $this->entityManager->flush();
 
-        $this->client->request(
+        $page = $this->client->request(
             'GET',
             '/' . $evenement->getId()
         );
@@ -91,6 +92,15 @@ class HomeControllerTest extends WebTestCase
         $this->assertSelectorTextContains(
             'h1.evenement-titre',
             'Test Event'
+        );
+        $this->assertSelectorTextContains('div.evenement h2', 'Programme fictif');
+        $this->assertSelectorTextContains('div.evenement p > em', 'rencontre');
+        $wrapped = '<p>'.$presentation.'</p>';
+        $heading = $page->filter('div.evenement h2')->getNode(0);
+        $this->assertFalse(
+            str_contains((string) $this->client->getResponse()->getContent(), $wrapped),
+            sprintf('HTML invalide émis : %s. Le parseur a placé le titre sous <%s>.',
+                $wrapped, $heading->parentNode->nodeName),
         );
     }
 

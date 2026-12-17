@@ -354,12 +354,55 @@ class AnnonceRepositoryTest extends KernelTestCase
         self::assertNotContains($future->getId(), $ids);
     }
 
+    public function testBothPublicQueriesApplyTheSameVisibilityRules(): void
+    {
+        $today = new \DateTimeImmutable('today');
+        $expected = [];
+        $fixtures = [
+            'ends at midnight' => [-3, 0, true, false, true],
+            'ongoing' => [-2, 1, true, false, true],
+            'future' => [2, 3, true, false, true],
+            'ended yesterday' => [-2, -1, true, false, false],
+            'not validated' => [2, 3, false, false, false],
+            'deleted' => [2, 3, true, true, false],
+            'not validated and deleted' => [2, 3, false, true, false],
+            'null validity' => [2, 3, null, false, false],
+            'null deletion flag' => [2, 3, true, null, false],
+        ];
+        foreach ($fixtures as $title => [$start, $end, $valid, $deleted, $visible]) {
+            $this->createAnnonce(
+                $title,
+                $today->modify(sprintf('%+d days', $start)),
+                $today->modify(sprintf('%+d days', $end)),
+                $valid,
+                $deleted,
+            );
+            if ($visible) {
+                $expected[] = $title;
+            }
+        }
+        $this->em->flush();
+        $this->em->clear();
+
+        $titles = static fn (array $annonces): array => array_map(
+            static fn (Annonce $annonce): ?string => $annonce->getTitre(),
+            $annonces,
+        );
+        self::assertSame(
+            ['findUpcomingAnnoncesQuery' => $expected, 'findUpcomingAnnonces' => $expected],
+            [
+                'findUpcomingAnnoncesQuery' => $titles($this->repository->findUpcomingAnnoncesQuery()->getResult()),
+                'findUpcomingAnnonces' => $titles($this->repository->findUpcomingAnnonces()),
+            ],
+        );
+    }
+
     private function createAnnonce(
         string $titre,
         \DateTimeInterface $dateDebut,
         \DateTimeInterface $dateFin,
-        bool $valid = true,
-        bool $softDelete = false,
+        ?bool $valid = true,
+        ?bool $softDelete = false,
         ?\DateTime $updateAt = null
     ): Annonce {
         $annonce = (new Annonce())

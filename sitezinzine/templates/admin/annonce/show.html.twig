@@ -725,7 +725,7 @@
                 <input
                     type="hidden"
                     name="_token"
-                    value="{{ csrf_token('delete' ~ annonce.id) }}"
+                    value="{{ csrf_token('delete_annonce_' ~ annonce.id) }}"
                 >
 
                 <button

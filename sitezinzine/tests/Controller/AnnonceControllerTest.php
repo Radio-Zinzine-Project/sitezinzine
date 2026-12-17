@@ -83,10 +83,14 @@ class AnnonceControllerTest extends ControllerActionTestCase
     {
         $controller = new AnnonceController();
         $this->wire($controller);
-        $annonce = new Annonce();
+        $annonce = (new Annonce())
+            ->setValid(true)
+            ->setSoftDelete(false)
+            ->setDateDebut(new \DateTime('+1 day'))
+            ->setDateFin(new \DateTime('+2 days'));
         $repo = $this->createMock(AnnonceRepository::class);
-        $repo->expects(self::once())->method('find')->with(12)->willReturn($annonce);
-        self::assertSame(200, $controller->annonceShow($annonce, 12, $repo)->getStatusCode());
+        $repo->expects(self::once())->method('findPublicById')->with(12)->willReturn($annonce);
+        self::assertSame(200, $controller->annonceShow(12, $repo)->getStatusCode());
         self::assertSame('home/annonceShow.html.twig', $this->template);
         self::assertSame($annonce, $this->parameters['annonce']);
     }

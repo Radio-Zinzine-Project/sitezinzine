@@ -24,6 +24,7 @@ class PageType extends AbstractType
             ])
             ->add('title', TextType::class, [
                 'label' => 'Titre',
+                'empty_data' => '',
             ])
             ->add('content', TextareaType::class, [
                 'label' => 'Contenu',

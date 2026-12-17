@@ -154,7 +154,7 @@
       {{ form_row(form.title) }}
     </div>
 
-    <div class="ligne3" data-controller="tinymce" data-tinymce-css-value="{{ asset(encore_entry_css_files('app')[0]) }}">
+    <div class="ligne3" data-controller="tinymce" data-tinymce-css-value="{{ absolute_url(asset('build/app.css')) }}">
       {{ form_row(form.content) }}
     </div>
 

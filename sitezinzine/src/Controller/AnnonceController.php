@@ -83,12 +83,15 @@ class AnnonceController extends AbstractController
 
     #[Route('/{id}', name: 'show', methods: ['GET'], requirements: ['id' => Requirement::DIGITS])]
 
-    public function annonceShow(Annonce $annonce, int $id, AnnonceRepository $annonceRepository)
+    public function annonceShow(int $id, AnnonceRepository $annonceRepository): Response
     {
-        $annonce = $annonceRepository->find($id);
+        $annonce = $annonceRepository->findPublicById($id);
+        if ($annonce === null) {
+            throw $this->createNotFoundException();
+        }
+
         return $this->render('home/annonceShow.html.twig', [
             'annonce' => $annonce,
-
         ]);
     }
 }

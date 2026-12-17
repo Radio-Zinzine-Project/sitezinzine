@@ -1168,6 +1168,7 @@
                                         id: annonce.id
                                     }
                                 ) }}" method="post">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('unvalid_annonce_' ~ annonce.id) }}">
                                             <button type="submit" class="
                                                     annonce-action--unvalidate
                                                 ">
@@ -1181,6 +1182,7 @@
                                         id: annonce.id
                                     }
                                 ) }}" method="post">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('valid_annonce_' ~ annonce.id) }}">
                                             <button type="submit" class="
                                                     annonce-action--validate
                                                 ">
@@ -1199,7 +1201,7 @@
                                         ">
                                         <input type="hidden" name="_method" value="DELETE">
                                             <input type="hidden" name="_token" value="{{ csrf_token(
-                                    'delete' ~ annonce.id
+                                    'delete_annonce_' ~ annonce.id
                                 ) }}">
                                                 <button type="submit" class="annonce-action--delete">
                                                     Supprimer

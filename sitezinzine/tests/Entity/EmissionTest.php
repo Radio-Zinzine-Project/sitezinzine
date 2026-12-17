@@ -13,6 +13,7 @@ use App\Entity\User;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
+use Symfony\Component\Validator\Validation;
 use Symfony\Component\Validator\Violation\ConstraintViolationBuilderInterface;
 
 class EmissionTest extends TestCase
@@ -664,6 +665,26 @@ class EmissionTest extends TestCase
         $this->assertSame($emission, $result);
         $this->assertFalse($emission->isDeleted());
         $this->assertNull($emission->getDeletedAt());
+    }
+
+    public static function emissionTitles(): iterable
+    {
+        yield 'titre vide' => ['', 1];
+        yield 'espaces' => ['   ', 1];
+        yield 'titre valide' => ['Journal du matin', 0];
+    }
+
+    /** @dataProvider emissionTitles */
+    public function testValidationOfEmissionTitle(string $title, int $expected): void
+    {
+        $validator = Validation::createValidatorBuilder()->enableAttributeMapping()->getValidator();
+        $emission = (new Emission())->setTitre($title);
+        $violations = $validator->validateProperty($emission, 'titre');
+
+        self::assertCount($expected, $violations);
+        foreach ($violations as $violation) {
+            self::assertSame('titre', $violation->getPropertyPath());
+        }
     }
 
     public function testValidationPassesWhenEmissionHasUser(): void

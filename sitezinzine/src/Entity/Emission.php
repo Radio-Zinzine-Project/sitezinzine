@@ -51,6 +51,7 @@ class Emission
      */
     #[Groups(['emissions.index', 'emissions.create', 'emissions.lastemissions'])]
     #[ORM\Column(length: 250)]
+    #[Assert\NotBlank(normalizer: 'trim')]
     private string $titre = '';
 
     /**

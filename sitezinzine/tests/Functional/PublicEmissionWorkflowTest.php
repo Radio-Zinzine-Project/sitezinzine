@@ -20,10 +20,16 @@ final class PublicEmissionWorkflowTest extends FunctionalTestCase
     public function testPublicEmissionPageDisplaysItsTitleDescriptionAndCategory(): void
     {
         $emission = $this->createEmission($this->marker.' reportage', $this->createUser());
+        $emission->setDescriptif('<p>Un <strong>reportage</strong> à écouter.</p>'
+            .'<p><img src="/illustrations/synthetique.png" alt="Studio fictif" width="320" height="180"></p>');
+        $this->entityManager->flush();
         $this->client->request('GET', '/emission/'.$emission->getId());
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('.bloc-texte h1', $emission->getTitre());
-        self::assertSelectorTextContains('.bloc-texte .descriptif', $emission->getDescriptif());
+        self::assertSelectorTextContains('.bloc-texte .descriptif', 'Un reportage à écouter.');
+        self::assertSelectorTextContains('.bloc-texte .descriptif p > strong', 'reportage');
+        self::assertSelectorExists('.bloc-texte .descriptif p > img[src="/illustrations/synthetique.png"]'
+            .'[alt="Studio fictif"][width="320"][height="180"]');
         self::assertSelectorTextContains('.catemission', $emission->getCategorie()->getTitre());
         self::assertSelectorExists('a[href="'.$emission->getUrl().'"]');
     }

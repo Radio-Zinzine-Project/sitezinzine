@@ -180,6 +180,69 @@ class EmissionControllerTest extends WebTestCase
         $this->assertResponseIsSuccessful();
     }
 
+    public static function blankTitles(): iterable
+    {
+        yield 'creation, titre vide' => [false, ''];
+        yield 'creation, espaces' => [false, '   '];
+        yield 'edition, titre vide' => [true, ''];
+        yield 'edition, espaces' => [true, '   '];
+    }
+
+    /** @dataProvider blankTitles */
+    public function testRejectsBlankEmissionTitle(bool $edit, string $title): void
+    {
+        $admin = $this->createUser(['ROLE_ADMIN']);
+        $theme = $this->createTheme();
+        $categorie = $this->createCategorie($admin);
+        $initial = $edit ? $this->createEmission($theme, $categorie, 'Titre initial') : null;
+        $id = $initial?->getId();
+        $originalTitle = $initial?->getTitre();
+        $originalHtml = $initial?->getDescriptif();
+        $marker = 'd07-' . bin2hex(random_bytes(8));
+        $html = '<p>Programme &amp; direct</p><p><strong>Nouveau</strong> <a href="/radio">paragraphe</a></p>';
+
+        $this->client->loginUser($admin);
+        $crawler = $this->client->request('GET', $edit ? "/admin/emission/$id/edit" : '/admin/emission/create');
+        self::assertResponseIsSuccessful();
+        $form = $crawler->filter('form[name="emission"]')->form([
+            'emission[titre]' => $title,
+            'emission[descriptif]' => $html,
+            'emission[keyword]' => $marker,
+            'emission[theme]' => (string) $theme->getId(),
+            'emission[categorie]' => (string) $categorie->getId(),
+            'emission[duree]' => '60',
+        ]);
+        self::assertNotEmpty($form->get('emission[_token]')->getValue());
+        if ($edit) {
+            $form['emission[users]']->select([(string) $admin->getId()]);
+        }
+
+        $this->entityManager->clear();
+        $before = $edit ? null : $this->entityManager->getRepository(Emission::class)->count([]);
+        $rejected = $this->client->submit($form);
+        $response = $this->client->getResponse();
+        self::assertContains($response->getStatusCode(), [200, 422]);
+        self::assertFalse($response->isRedirection());
+        self::assertSelectorExists('#emission_titre.is-invalid');
+        self::assertSelectorCount(1, 'form[name="emission"] .is-invalid');
+        self::assertNotSame('', $rejected->filter('#emission_titre_error1')->text());
+        self::assertSame($html, $rejected->filter('form[name="emission"]')->form()
+            ->get('emission[descriptif]')->getValue());
+
+        $this->entityManager->clear();
+        $repository = $this->entityManager->getRepository(Emission::class);
+        if (!$edit) {
+            self::assertSame($before, $repository->count([]));
+            self::assertNull($repository->findOneBy(['keyword' => $marker]));
+            return;
+        }
+
+        $stored = $repository->find($id);
+        self::assertNotNull($stored);
+        self::assertSame($originalTitle, $stored->getTitre());
+        self::assertSame($originalHtml, $stored->getDescriptif());
+    }
+
     public function testCreateEmission(): void
     {
         $admin = $this->createUser(['ROLE_ADMIN']);
@@ -187,6 +250,7 @@ class EmissionControllerTest extends WebTestCase
         $categorie = $this->createCategorie($admin);
 
         $titre = 'Test Émission ' . uniqid();
+        $description = '<h2>Écoute &amp; récits</h2><p>Une <strong>création</strong> <em>collective</em>.</p>';
 
         $this->client->loginUser($admin);
 
@@ -207,7 +271,7 @@ class EmissionControllerTest extends WebTestCase
             [
                 'emission' => [
                     'titre' => $titre,
-                    'descriptif' => 'Description test',
+                    'descriptif' => $description,
                     'duree' => '60',
                     'keyword' => 'test-keyword',
                     'theme' => (string) $theme->getId(),
@@ -230,7 +294,7 @@ class EmissionControllerTest extends WebTestCase
 
         $this->assertNotNull($emission);
         $this->assertSame($titre, $emission->getTitre());
-        $this->assertSame('Description test', $emission->getDescriptif());
+        $this->assertSame($description, $emission->getDescriptif());
         $this->assertSame(60, $emission->getDuree());
 
         $this->assertNull($emission->getUrl());
@@ -635,6 +699,7 @@ class EmissionControllerTest extends WebTestCase
 
         $originalAudioUrl = $emission->getUrl();
         $this->assertSelectorExists('#emission_url[disabled]');
+        $description = '<p>Programme modifié</p><ol><li><u>Écoute guidée</u></li><li>Discussion</li></ol>';
 
         $form = $crawler->selectButton('Sauvegarder')->form([
             'emission[titre]' => 'Titre modifié',
@@ -642,7 +707,7 @@ class EmissionControllerTest extends WebTestCase
             'emission[theme]' => (string) $theme->getId(),
             'emission[categorie]' => (string) $categorie->getId(),
             'emission[duree]' => 60,
-            'emission[descriptif]' => 'Description initiale',
+            'emission[descriptif]' => $description,
             'emission[users]' => [(string) $admin->getId()],
         ]);
 
@@ -658,6 +723,7 @@ class EmissionControllerTest extends WebTestCase
 
         $this->assertNotNull($updatedEmission);
         $this->assertSame($originalAudioUrl, $updatedEmission->getUrl());
+        $this->assertSame($description, $updatedEmission->getDescriptif());
         $this->assertSame(
             'Titre modifié',
             $updatedEmission->getTitre()

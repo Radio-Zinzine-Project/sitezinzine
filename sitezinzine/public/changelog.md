@@ -2,6 +2,35 @@
 
 ## [1.0.139] - 2026-12-xx
 ### Ajouts
+- Adoption de la licence GPL-3.0-or-later pour le code applicatif de Radio Zinzine.
+  - Ajout du fichier `LICENSE`.
+  - Ajout du fichier `THIRD-PARTY-NOTICES.md` recensant les licences et mentions relatives aux composants tiers.
+  - Harmonisation des déclarations de licence dans le README, `composer.json` et `package.json`.
+- Mise en place d'un système de traçabilité des sources distribuées.
+  - Ajout des manifestes `source-provenance.json` et `source-allowlist.json`.
+  - Identification des versions, commits historiques, dépendances et empreintes des fichiers.
+  - Gestion explicite des exclusions, omissions et réserves de conformité.
+- Développement d'un générateur sécurisé d'archives de sources en Python, sans dépendance externe.
+  - Sélection des fichiers depuis les commits Git historiques.
+  - Prise en charge des sources locales et des archives tierces ZIP et TAR.GZ.
+  - Contrôle des chemins, des empreintes SHA-256 et de l'intégrité des fichiers.
+  - Protection contre les traversées de répertoires, les liens symboliques, les collisions de chemins et l'inclusion de fichiers sensibles.
+  - Génération d'archives ZIP avec manifeste interne et rapport externe.
+  - Vérification de l'intégrité des archives et évaluation indépendante de leur éligibilité à la publication.
+  - Mise en place d'un registre de preuves indépendant.
+  - Ajout des commandes CLI `generate`, `verify` et `evaluate`.
+  - Couverture de 69 cas de test, dont des tests spécifiques à chaque plateforme.
+  - Génération et vérification d'une première archive candidate historique v1.0.138, volontairement incomplète et non publiable.
+- Préparation de l'intégration du générateur d'archives de sources dans la chaîne CI/CD.
+  - Ajout d'un job GitHub Actions manuel `prepare-sources`, sans publication d'image Docker.
+  - Collecte des preuves de construction : tag, commit, identifiants CI, empreintes des fichiers de verrouillage et digest OCI.
+  - Inventaire des ressources frontend intégrées dans l'image Docker.
+  - Préparation des contrats de génération propres à chaque version.
+  - Génération et vérification conditionnelles des archives candidates.
+  - Séparation des artefacts de preuves et des archives candidates vérifiées.
+  - Ajout de six tests automatisés dédiés à la préparation CI/CD.
+  - Documentation des procédures, des contrôles et des limites de l'intégration.
+  - Préparation de la future architecture de déploiement fondée sur le principe « Build once, deploy many ».
 ### Corrections
 - Harmonisation de la gestion des dépendances JavaScript autour de Yarn Classic 1.22.22.
   - Suppression du fichier `package-lock.json` devenu redondant.
@@ -12,7 +41,66 @@
   - Correction de la vulnérabilité complémentaire GHSA-w3gc-668g-rf8f.
   - Conservation des versions de Webpack CLI, Vite et des autres dépendances JavaScript.
   - Validation des installations verrouillées et des compilations Encore sous Windows et Docker Linux.
-
+- Harmonisation des conditions de visibilité entre les listes et les fiches publiques des annonces par centralisation du prédicat dans le repository.
+- Maintien de la visibilité des annonces jusqu'à la fin du dernier jour de l'événement, selon le fuseau horaire Europe/Paris.
+- Suppression d'une recherche redondante lors de la consultation d'une annonce publique.
+- Fiabilisation de l'intégration de TinyMCE avec Stimulus et Turbo.
+  - Annulation de l'initialisation différée de l'éditeur lorsque son contrôleur est déconnecté avant le montage.
+  - Rejet explicite des réponses JSON d'upload nulles.
+  - Rejet des réponses d'upload contenant une propriété `location` non textuelle.
+  - Suppression des URL de feuilles de styles vides transmises à l'éditeur.
+  - Suppression d'une référence à une feuille de styles obsolète dans le formulaire administratif d'édition des annonces.
+  - Conservation des URL internes sous forme de chemins relatifs à la racine du site, indépendamment de l'environnement de développement ou de déploiement.
+  - Conservation des URL externes, paramètres de requête et ancres.
+- Correction du balisage HTML de la présentation des événements sur les fiches publiques afin de permettre l'affichage valide des contenus éditoriaux enrichis.
+- Correction d'une erreur HTTP 500 lors de l'ouverture du formulaire de création des pages éditables, liée à la récupération des ressources CSS Webpack Encore.
+- Correction d'une erreur HTTP 500 lors de la soumission d'un titre vide dans les formulaires de pages éditables.
+- Correction d'une erreur HTTP 500 lors de la soumission d'un titre vide dans les formulaires de création et de modification des émissions.
+  - Ajout d'une contrainte de validation du titre au niveau de l'entité `Emission`.
+  - Rejet des titres vides ou composés uniquement d'espaces.
+  - Conservation du contenu éditorial saisi lors du refus du formulaire.
+### Sécurité
+- Sécurisation de la visibilité publique des annonces : exclusion des annonces non validées, dévalidées, supprimées logiquement ou expirées, aussi bien dans les listes que lors d'une consultation directe.
+- Retour d'une réponse HTTP 404 pour toute annonce non accessible publiquement, indépendamment du rôle de l'utilisateur connecté.
+- Protection CSRF des actions administratives de validation, de dévalidation et de suppression logique des annonces, avec des jetons spécifiques à chaque action et à chaque annonce.
+- Renforcement de la validation des réponses des endpoints de téléversement d'images utilisés par TinyMCE.
+### Tests
+- Ajout de tests fonctionnels couvrant la visibilité publique des annonces, leur création anonyme, les transitions de modération et les restrictions d'accès selon les rôles.
+- Ajout de tests de protection CSRF vérifiant l'absence de mutation persistée en cas de jeton absent, invalide ou associé à une autre annonce ou action.
+- Ajout de tests de soumission des formulaires administratifs réellement rendus.
+- Validation finale ciblée de la protection CSRF et de la visibilité publique : 46 tests réussis, 233 assertions, aucun échec ni erreur.
+- Ajout de 36 tests JavaScript dédiés au contrôleur Stimulus de TinyMCE.
+  - Initialisation et configuration de l'éditeur.
+  - Gestion des instances et des écouteurs d'événements.
+  - Annulation des initialisations différées.
+  - Cycle de vie Stimulus et événements Turbo.
+  - Synchronisation du contenu éditorial avec les formulaires Symfony.
+  - Configuration des ressources CSS et des options de conversion des URL.
+  - Gestion des téléversements d'images publics et administratifs.
+  - Gestion des erreurs HTTP, réseau et des réponses JSON invalides.
+- Renforcement des tests fonctionnels des formulaires éditoriaux.
+  - Création et modification des émissions, catégories, annonces, événements et pages éditables.
+  - Conservation du HTML enrichi après enregistrement et réouverture.
+  - Conservation des contenus soumis lors du refus d'un formulaire.
+  - Vérification du rendu des contenus éditoriaux.
+- Ajout de tests fonctionnels des endpoints de téléversement d'images.
+  - Vérification des autorisations d'accès.
+  - Contrôle du format des réponses JSON.
+  - Vérification de l'intégrité des fichiers enregistrés.
+  - Isolation des fichiers de test et nettoyage des ressources temporaires.
+- Ajout de tests unitaires et fonctionnels de validation des titres des émissions.
+- Validation ciblée des 36 tests JavaScript du contrôleur TinyMCE, sans échec.
+- Validation ciblée des téléversements d'images : 13 tests réussis, 81 assertions, aucun échec ni erreur.
+- Validation ciblée des titres des émissions : 15 tests réussis, 89 assertions, aucun échec ni erreur.
+- Validation manuelle en environnement de développement.
+  - Contrôle visuel des dix formulaires intégrant TinyMCE.
+  - Vérification de la conservation des contenus éditoriaux sur des parcours représentatifs.
+  - Vérification de la portabilité des liens internes et externes.
+  - Vérification de la synchronisation du contenu avant enregistrement.
+  - Vérification de la conservation du contenu après refus d'un formulaire.
+  - Téléversement réel d'images via les endpoints public et administratif.
+  - Insertion, enregistrement et réouverture d'un contenu vidéo.
+  - Vérification de l'unicité de l'instance TinyMCE après navigation et retour sur un formulaire.
 
 ## [1.0.138] - 2026-12-01
 ### Ajouts

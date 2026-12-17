@@ -6,6 +6,7 @@ use SortDirection;
 
 use App\Entity\Annonce;
 use Doctrine\ORM\Query;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -24,26 +25,36 @@ class AnnonceRepository extends ServiceEntityRepository
      */
     public function findUpcomingAnnonces(): array
     {
-        $qb = $this->createQueryBuilder('a')
-            ->where('a.dateDebut >= :today')  // Événements futurs
-            ->orWhere('(:today BETWEEN a.dateDebut AND a.dateFin)') // Événements en cours
-            ->andWhere('a.valid = 1')
-            ->setParameter('today', new \DateTimeImmutable('today'))
-            ->orderBy('a.dateDebut', SortDirection::Ascending);
-
-        return $qb->getQuery()->getResult();
+        return $this->findUpcomingAnnoncesQuery()->getResult();
     }
 
     public function findUpcomingAnnoncesQuery(): Query
     {
-        return $this->createQueryBuilder('a')
-            ->where(
-                '(a.dateDebut >= :today OR :today BETWEEN a.dateDebut AND a.dateFin)'
-            )
-            ->andWhere('a.valid = 1')
-            ->setParameter('today', new \DateTimeImmutable('today'))
+        return $this->publicVisibilityQueryBuilder()
             ->orderBy('a.dateDebut', SortDirection::Ascending)
             ->getQuery();
+    }
+
+    public function findPublicById(int $id): ?Annonce
+    {
+        return $this->publicVisibilityQueryBuilder()
+            ->andWhere('a.id = :id')
+            ->setParameter('id', $id)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
+    private function publicVisibilityQueryBuilder(): QueryBuilder
+    {
+        $today = new \DateTimeImmutable('today', new \DateTimeZone('Europe/Paris'));
+
+        return $this->createQueryBuilder('a')
+            ->where('a.valid = :valid')
+            ->andWhere('a.softDelete = :softDelete')
+            ->andWhere('a.dateFin >= :today')
+            ->setParameter('valid', true)
+            ->setParameter('softDelete', false)
+            ->setParameter('today', $today);
     }
 
 

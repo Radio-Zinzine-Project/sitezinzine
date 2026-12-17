@@ -56,11 +56,17 @@ connect() {
     this.form.addEventListener("submit", this.onSubmit);
   }
 
-  setTimeout(() => this.init(), 0);
+  this.initTimer = setTimeout(() => {
+    this.initTimer = undefined;
+    this.init();
+  }, 0);
 }
 
 
 disconnect() {
+  clearTimeout(this.initTimer);
+  this.initTimer = undefined;
+
   // 🔴 IMPORTANT : retirer le listener submit
   if (this.form && this.onSubmit) {
     this.form.removeEventListener("submit", this.onSubmit);
@@ -118,7 +124,7 @@ disconnect() {
     tinymce.init({
       target: textarea,
 
-      content_css: contentCss,
+      content_css: contentCss.filter((url) => url !== ""),
       content_style: `html { background: linear-gradient(#E4013A, #B81C61); }`,
       body_class: bodyClass,
 
@@ -137,7 +143,7 @@ disconnect() {
         "outdent indent | bullist numlist | link image media | table | code preview fullscreen",
 
       relative_urls: false,
-      remove_script_host: false,
+      remove_script_host: true,
       convert_urls: true,
       document_base_url: window.location.origin + "/",
 
@@ -166,8 +172,11 @@ disconnect() {
           try { json = JSON.parse(xhr.responseText); }
           catch { return reject("Invalid JSON: " + xhr.responseText); }
 
-          if (!json.location) return reject("Invalid response: missing location");
-          resolve(json.location);
+          const location = json?.location;
+          if (typeof location !== "string" || location.length === 0) {
+            return reject("Invalid response: missing location");
+          }
+          resolve(location);
         };
 
         xhr.onerror = () => reject("XHR Transport Error");

@@ -1,0 +1,281 @@
+{
+  "schema_version": 2,
+  "unknown_value": null,
+  "current_license_declaration": {
+    "scope": "original_application_code",
+    "copyright_holder": "Éloïse McGlasson",
+    "development_start_year": 2024,
+    "copyright_notice": "Copyright (C) 2024-2026 Éloïse McGlasson",
+    "spdx_license_identifier": "GPL-3.0-or-later",
+    "status": "confirmed_by_developer"
+  },
+  "records": [
+    {
+      "id": "preproduction-v1.0.138",
+      "kind": "historical_deployment",
+      "application": {
+        "commit": "84674b552eb73d4fb58795b82372a0b423790e99",
+        "tag": "v1.0.138",
+        "license_at_commit": "proprietary",
+        "status": "verified_local_git"
+      },
+      "workflow": {
+        "path": ".github/workflows/docker-publish.yml",
+        "run_id": null,
+        "status": "path_verified_run_id_unknown"
+      },
+      "oci": {
+        "image": "ghcr.io/eloisemcglasson/sitezinzine-app:latest",
+        "digest": null,
+        "status": "match_reported_by_developer_digest_not_provided"
+      },
+      "lockfiles": {
+        "composer.lock": {
+          "sha256": "3dd0653be2efb36e872b24c3954fbcfd7e0b587d82ce1359b0147b1f8d40f836",
+          "status": "verified_git_blob"
+        },
+        "yarn.lock": {
+          "sha256": "a30493923e0dcd9a06b2680d5ac42ab2272e03d20ffd3f3ca201cb4847e38b28",
+          "status": "verified_git_blob"
+        },
+        "package-lock.json": {
+          "sha256": "f7eca024963652334a2cbb0a3ca62c22c33662de6fdcafb15d56d15395c97d30",
+          "status": "verified_git_blob"
+        }
+      },
+      "tools": {
+        "node": "24",
+        "yarn": "1.22.22",
+        "status": "configured_exact_runtime_not_recorded"
+      },
+      "distributed_artifacts": {
+        "files": null,
+        "status": "not_inventoried"
+      },
+      "source_archive": {
+        "sha256": null,
+        "status": "not_generated"
+      },
+      "reservations": [
+        {
+          "code": "served_artifacts_incomplete",
+          "blocks": "publication",
+          "detail": "Inventaire des fichiers servis incomplet."
+        },
+        {
+          "code": "oci_workflow_evidence_missing",
+          "blocks": "publication",
+          "detail": "Identifiant d’exécution CI et digest exact à obtenir."
+        },
+        {
+          "code": "tinymce_source_mapping_unproven",
+          "blocks": "publication",
+          "detail": "Correspondance source TinyMCE et effet du correctif DOMPurify à établir."
+        },
+        {
+          "code": "historical_license_differs",
+          "blocks": "none",
+          "detail": "Les déclarations GPL ajoutées dans ce lot ne figurent pas dans le tag historique."
+        },
+        {
+          "code": "scope_pending",
+          "blocks": "publication",
+          "detail": "Périmètre PHP/Twig et OCI et inventaire des modules incorporés à valider."
+        },
+        {
+          "code": "distribution_rights_pending",
+          "blocks": "publication",
+          "detail": "Droits de l’association et des ressources tierces à confirmer."
+        },
+        {
+          "code": "language_pack_unresolved",
+          "blocks": "publication",
+          "detail": "Révision et licence du pack français effectivement servi à établir."
+        }
+      ],
+      "tinymce": {
+        "version": "7.9.1",
+        "npm": {
+          "url": "https://registry.npmjs.org/tinymce/-/tinymce-7.9.1.tgz",
+          "integrity": "sha512-zaOHwmiP1EqTeLRXAvVriDb00JYnfEjWGPdKEuac7MiZJ5aiDMZ4Unc98Gmajn+PBljOmO1GKV6G0KwWn3+k8A==",
+          "git_head": "73678771423c3e8d48be5a2c198a2a27cebb62ef",
+          "status": "verified_tarball",
+          "git_head_status": "not_resolved_in_public_source_repository"
+        },
+        "distribution": {
+          "revision": "3d6219296c9a92c87337bb38fb502a469ac1167f",
+          "matching_files": 215,
+          "status": "verified_all_npm_files"
+        },
+        "source": {
+          "public_tag": "7.9.1",
+          "revision": "bf66dbad72fd2daed3d22439d25f964ee51a0ee5",
+          "archive_sha256": null,
+          "compiled_match_status": "unproven"
+        },
+        "dompurify": {
+          "version": "3.2.4",
+          "source_revision": "ec29e65f3675077c1a78e6edcab97f797f004a2e",
+          "license": "MPL-2.0 OR Apache-2.0",
+          "proposed_option": "Apache-2.0",
+          "status": "version_verified_in_distributed_code",
+          "patch_candidate": "patches/dompurify+3.2.4.patch"
+        }
+      }
+    },
+    {
+      "id": "working-tree-4.4.3A",
+      "kind": "local_uncommitted_state",
+      "application": {
+        "commit": "eeb3e0902bf463bf5d2c7168b622215b79ac77e4",
+        "tag": null,
+        "status": "verified_local_git",
+        "worktree_changes": "GPL declarations and provenance documents"
+      },
+      "workflow": {
+        "path": null,
+        "run_id": null,
+        "status": "unknown"
+      },
+      "oci": {
+        "image": null,
+        "digest": null,
+        "status": "unknown"
+      },
+      "lockfiles": {
+        "composer.lock": {
+          "sha256": "3dd0653be2efb36e872b24c3954fbcfd7e0b587d82ce1359b0147b1f8d40f836",
+          "status": "verified_git_blob"
+        },
+        "yarn.lock": {
+          "sha256": "10ff97b5f3b3edd4012938dff3951679211971560b619aa14f394289c8917db4",
+          "status": "verified_git_blob"
+        }
+      },
+      "tools": {
+        "node": "24",
+        "yarn": "1.22.22",
+        "status": "configured_exact_runtime_not_recorded"
+      },
+      "distributed_artifacts": {
+        "files": null,
+        "status": "not_inventoried"
+      },
+      "source_archive": {
+        "sha256": null,
+        "status": "not_generated"
+      },
+      "reservations": [
+        {
+          "code": "release_build_unidentified",
+          "blocks": "publication",
+          "detail": "Aucun build de release identifié pour cet état local."
+        }
+      ],
+      "tinymce": {
+        "version": "7.9.1",
+        "npm": {
+          "url": "https://registry.npmjs.org/tinymce/-/tinymce-7.9.1.tgz",
+          "integrity": "sha512-zaOHwmiP1EqTeLRXAvVriDb00JYnfEjWGPdKEuac7MiZJ5aiDMZ4Unc98Gmajn+PBljOmO1GKV6G0KwWn3+k8A==",
+          "git_head": "73678771423c3e8d48be5a2c198a2a27cebb62ef",
+          "status": "verified_tarball",
+          "git_head_status": "not_resolved_in_public_source_repository"
+        },
+        "distribution": {
+          "revision": "3d6219296c9a92c87337bb38fb502a469ac1167f",
+          "matching_files": 215,
+          "status": "verified_all_npm_files"
+        },
+        "source": {
+          "public_tag": "7.9.1",
+          "revision": "bf66dbad72fd2daed3d22439d25f964ee51a0ee5",
+          "archive_sha256": null,
+          "compiled_match_status": "unproven"
+        },
+        "dompurify": {
+          "version": "3.2.4",
+          "source_revision": "ec29e65f3675077c1a78e6edcab97f797f004a2e",
+          "license": "MPL-2.0 OR Apache-2.0",
+          "proposed_option": "Apache-2.0",
+          "status": "version_verified_in_distributed_code",
+          "patch_candidate": "patches/dompurify+3.2.4.patch"
+        }
+      }
+    },
+    {
+      "id": "tinymce-8.11.0",
+      "kind": "planned_migration",
+      "application": {
+        "commit": null,
+        "tag": null,
+        "status": "pending"
+      },
+      "workflow": {
+        "path": null,
+        "run_id": null,
+        "status": "unknown"
+      },
+      "oci": {
+        "image": null,
+        "digest": null,
+        "status": "unknown"
+      },
+      "lockfiles": null,
+      "tools": null,
+      "distributed_artifacts": {
+        "files": null,
+        "status": "not_inventoried"
+      },
+      "source_archive": {
+        "sha256": null,
+        "status": "not_generated"
+      },
+      "reservations": [
+        {
+          "code": "migration_not_performed",
+          "blocks": "generation",
+          "detail": "Migration non réalisée."
+        },
+        {
+          "code": "tinymce_source_mapping_unproven",
+          "blocks": "publication",
+          "detail": "Lien entre le tag source et la compilation à démontrer."
+        },
+        {
+          "code": "language_pack_unresolved",
+          "blocks": "publication",
+          "detail": "Pack fr-FR à épingler et à documenter."
+        }
+      ],
+      "tinymce": {
+        "version": "8.11.0",
+        "npm": {
+          "url": "https://registry.npmjs.org/tinymce/-/tinymce-8.11.0.tgz",
+          "integrity": "sha512-HcLyNdkHf5xkYQ8aXNoazZceX6/QrTu8yBhiVw6T9cDRg6ixXWZzj7+2pbRmCwaMQId71aqzmzNoHYEQipWLFg==",
+          "git_head": null,
+          "status": "verified_tarball",
+          "git_head_status": "not_published"
+        },
+        "distribution": {
+          "revision": "c3b7b02cbf7bde14582c5e41eb0a82112ca52269",
+          "matching_files": 272,
+          "status": "verified_all_npm_files"
+        },
+        "source": {
+          "public_tag": "8.11.0",
+          "revision": "472adf35a45153e271a261f6c0b68a54d2d2d30a",
+          "archive_sha256": null,
+          "compiled_match_status": "unproven"
+        },
+        "dompurify": {
+          "version": "3.4.17",
+          "source_revision": "a77a3e78b59f72fa4d1c83f22e121ad9cc7d3575",
+          "license": "MPL-2.0 OR Apache-2.0",
+          "proposed_option": "Apache-2.0",
+          "status": "version_verified_in_distributed_code",
+          "patch_candidate": null
+        }
+      }
+    }
+  ]
+}

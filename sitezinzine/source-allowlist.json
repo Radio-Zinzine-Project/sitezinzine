@@ -1,0 +1,627 @@
+{
+  "schema_version": 2,
+  "record_id": "preproduction-v1.0.138",
+  "commit": "84674b552eb73d4fb58795b82372a0b423790e99",
+  "path_base": "sitezinzine",
+  "entries": [
+    {
+      "origin": {
+        "kind": "git",
+        "path": "package.json"
+      },
+      "destination": "package.json",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "yarn.lock"
+      },
+      "destination": "yarn.lock",
+      "selection": "required",
+      "sha256": "a30493923e0dcd9a06b2680d5ac42ab2272e03d20ffd3f3ca201cb4847e38b28"
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "webpack.config.js"
+      },
+      "destination": "webpack.config.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/app.js"
+      },
+      "destination": "assets/app.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/bootstrap.js"
+      },
+      "destination": "assets/bootstrap.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/js/themeFilter.js"
+      },
+      "destination": "assets/js/themeFilter.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/annonce_form_controller.js"
+      },
+      "destination": "assets/controllers/annonce_form_controller.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/carousel_controller.js"
+      },
+      "destination": "assets/controllers/carousel_controller.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/descriptif_controller.js"
+      },
+      "destination": "assets/controllers/descriptif_controller.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/description_toggle_controller.js"
+      },
+      "destination": "assets/controllers/description_toggle_controller.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/emission_form_controller.js"
+      },
+      "destination": "assets/controllers/emission_form_controller.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/flatpickr_controller.js"
+      },
+      "destination": "assets/controllers/flatpickr_controller.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/grid/api.js"
+      },
+      "destination": "assets/controllers/grid/api.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/grid/arbitration.js"
+      },
+      "destination": "assets/controllers/grid/arbitration.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/grid/conflicts.js"
+      },
+      "destination": "assets/controllers/grid/conflicts.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/grid/drafts.js"
+      },
+      "destination": "assets/controllers/grid/drafts.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/grid/dragDrop.js"
+      },
+      "destination": "assets/controllers/grid/dragDrop.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/grid/emissions.js"
+      },
+      "destination": "assets/controllers/grid/emissions.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/grid/pendingRebroadcasts.js"
+      },
+      "destination": "assets/controllers/grid/pendingRebroadcasts.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/grid/postitRenderer.js"
+      },
+      "destination": "assets/controllers/grid/postitRenderer.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/grid/rebroadcastModal.js"
+      },
+      "destination": "assets/controllers/grid/rebroadcastModal.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/grid/sidebar.js"
+      },
+      "destination": "assets/controllers/grid/sidebar.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/grid/timeGeometry.js"
+      },
+      "destination": "assets/controllers/grid/timeGeometry.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/grid/utils.js"
+      },
+      "destination": "assets/controllers/grid/utils.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/grid_controller.js"
+      },
+      "destination": "assets/controllers/grid_controller.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/hello_controller.js"
+      },
+      "destination": "assets/controllers/hello_controller.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/image_modal_controller.js"
+      },
+      "destination": "assets/controllers/image_modal_controller.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/programmation_rule_slot_controller.js"
+      },
+      "destination": "assets/controllers/programmation_rule_slot_controller.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/reset_form_controller.js"
+      },
+      "destination": "assets/controllers/reset_form_controller.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/return_controller.js"
+      },
+      "destination": "assets/controllers/return_controller.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/theme_filter_controller.js"
+      },
+      "destination": "assets/controllers/theme_filter_controller.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/tinymce_controller.js"
+      },
+      "destination": "assets/controllers/tinymce_controller.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/controllers/turbo_controller.js"
+      },
+      "destination": "assets/controllers/turbo_controller.js",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/styles/annonce_show.css"
+      },
+      "destination": "assets/styles/annonce_show.css",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/styles/app.css"
+      },
+      "destination": "assets/styles/app.css",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/styles/editable-page.css"
+      },
+      "destination": "assets/styles/editable-page.css",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "assets/styles/reset.css"
+      },
+      "destination": "assets/styles/reset.css",
+      "selection": "required",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "config/packages/webpack_encore.yaml"
+      },
+      "destination": "config/packages/webpack_encore.yaml",
+      "selection": "review",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "src/Controller/Admin/TinyMCEController.php"
+      },
+      "destination": "src/Controller/Admin/TinyMCEController.php",
+      "selection": "review",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "src/Controller/TinyMCEPublicController.php"
+      },
+      "destination": "src/Controller/TinyMCEPublicController.php",
+      "selection": "review",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "src/Form/CategorieType.php"
+      },
+      "destination": "src/Form/CategorieType.php",
+      "selection": "review",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "src/Form/PageType.php"
+      },
+      "destination": "src/Form/PageType.php",
+      "selection": "review",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "templates/admin/admin.html.twig"
+      },
+      "destination": "templates/admin/admin.html.twig",
+      "selection": "review",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "templates/admin/annonce/edit.html.twig"
+      },
+      "destination": "templates/admin/annonce/edit.html.twig",
+      "selection": "review",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "templates/admin/categorie/create.html.twig"
+      },
+      "destination": "templates/admin/categorie/create.html.twig",
+      "selection": "review",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "templates/admin/categorie/edit.html.twig"
+      },
+      "destination": "templates/admin/categorie/edit.html.twig",
+      "selection": "review",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "templates/admin/emission/create.html.twig"
+      },
+      "destination": "templates/admin/emission/create.html.twig",
+      "selection": "review",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "templates/admin/emission/edit.html.twig"
+      },
+      "destination": "templates/admin/emission/edit.html.twig",
+      "selection": "review",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "templates/admin/evenement/create.html.twig"
+      },
+      "destination": "templates/admin/evenement/create.html.twig",
+      "selection": "review",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "templates/admin/evenement/edit.html.twig"
+      },
+      "destination": "templates/admin/evenement/edit.html.twig",
+      "selection": "review",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "templates/admin/page/create.html.twig"
+      },
+      "destination": "templates/admin/page/create.html.twig",
+      "selection": "review",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "templates/admin/page/edit.html.twig"
+      },
+      "destination": "templates/admin/page/edit.html.twig",
+      "selection": "review",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "templates/base.html.twig"
+      },
+      "destination": "templates/base.html.twig",
+      "selection": "review",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "templates/home/annoncesCreate.html.twig"
+      },
+      "destination": "templates/home/annoncesCreate.html.twig",
+      "selection": "review",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "templates/footer.html.twig"
+      },
+      "destination": "templates/footer.html.twig",
+      "selection": "review",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "composer.json"
+      },
+      "destination": "composer.json",
+      "selection": "review",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "composer.lock"
+      },
+      "destination": "composer.lock",
+      "selection": "review",
+      "sha256": "3dd0653be2efb36e872b24c3954fbcfd7e0b587d82ce1359b0147b1f8d40f836"
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "docker/prod/dockerfile.prod"
+      },
+      "destination": "docker/prod/dockerfile.prod",
+      "selection": "review",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "docker/entrypoint.sh"
+      },
+      "destination": "docker/entrypoint.sh",
+      "selection": "review",
+      "sha256": null
+    },
+    {
+      "origin": {
+        "kind": "publication_metadata",
+        "path": "LICENSE",
+        "created_at": null,
+        "introduced_after_commit": "84674b552eb73d4fb58795b82372a0b423790e99",
+        "provenance": "lot-4.4.3A",
+        "creation_date_status": "unknown"
+      },
+      "destination": "LICENSE",
+      "selection": "required",
+      "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    },
+    {
+      "origin": {
+        "kind": "publication_metadata",
+        "path": "THIRD-PARTY-NOTICES.md",
+        "created_at": null,
+        "introduced_after_commit": "84674b552eb73d4fb58795b82372a0b423790e99",
+        "provenance": "lot-4.4.3A",
+        "creation_date_status": "unknown"
+      },
+      "destination": "THIRD-PARTY-NOTICES.md",
+      "selection": "required",
+      "sha256": "fc0c5ff3695bc1714da2da4817fc5669a1d7059d3b59143cee5c0ae846ec4dac"
+    },
+    {
+      "origin": {
+        "kind": "git",
+        "path": "package-lock.json"
+      },
+      "destination": "package-lock.json",
+      "selection": "excluded",
+      "sha256": "f7eca024963652334a2cbb0a3ca62c22c33662de6fdcafb15d56d15395c97d30",
+      "reason": "Verrou historique conservé comme preuve. Le build navigateur utilise Yarn."
+    }
+  ],
+  "external_sources": [
+    {
+      "id": "tinymce",
+      "component": "TinyMCE",
+      "status": "blocked_on_source_mapping",
+      "evidence_field": "tinymce.source",
+      "expected_sha256": null
+    },
+    {
+      "id": "dompurify",
+      "component": "DOMPurify",
+      "status": "review_patch_and_include_sources",
+      "evidence_field": "tinymce.dompurify",
+      "expected_sha256": null
+    },
+    {
+      "id": "encore-bundled-dependencies",
+      "component": "Encore bundled dependencies",
+      "status": "resolve_exact_modules_and_notices_from_release",
+      "evidence_field": null,
+      "expected_sha256": null
+    },
+    {
+      "id": "tinymce-french-language-pack",
+      "component": "TinyMCE French language pack",
+      "status": "review_effective_bytes_source_and_license",
+      "evidence_field": null,
+      "expected_sha256": null
+    }
+  ],
+  "reconstruction": {
+    "commands": [
+      "yarn install --frozen-lockfile",
+      "yarn build"
+    ],
+    "additional_inputs": "Résoudre les ressources et scripts requis par le build exact avant génération."
+  },
+  "guards": {
+    "mode": "explicit_regular_files_only",
+    "reject_symlinks": true,
+    "deny_categories": [
+      "Git history",
+      "secrets and credentials",
+      "private dotenv and deployment configuration",
+      "database dumps",
+      "personal data",
+      "uploads",
+      "audio",
+      "unauthorized editorial and graphic resources"
+    ],
+    "on_required_input_blocked": "Signaler le chemin et bloquer la préparation de l’offre. Examiner la séparation des valeurs privées, les droits ou une autre stratégie de distribution."
+  }
+}

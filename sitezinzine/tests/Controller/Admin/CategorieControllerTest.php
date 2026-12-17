@@ -265,6 +265,7 @@ class CategorieControllerTest extends WebTestCase
         $categorieId = $categorie->getId();
         $originalSlug = $categorie->getSlug();
         $newTitle = 'Catégorie modifiée ' . uniqid();
+        $description = '<p>Catégorie révisée</p><ul><li><em>Récits</em></li><li>Entretiens</li></ul>';
 
         $this->client->loginUser($admin);
 
@@ -285,9 +286,7 @@ class CategorieControllerTest extends WebTestCase
             $form['categorie[duree]'] = 60;
         }
 
-        if ($form->has('categorie[descriptif]')) {
-            $form['categorie[descriptif]'] = 'Description modifiée';
-        }
+        $form['categorie[descriptif]'] = $description;
 
         if ($form->has('categorie[editeur]')) {
             $form['categorie[editeur]'] = (string) $editeur->getId();
@@ -309,6 +308,7 @@ class CategorieControllerTest extends WebTestCase
             ->get('doctrine')
             ->getManager();
 
+        $entityManager->clear();
         $updated = $entityManager
             ->getRepository(Categories::class)
             ->find($categorieId);
@@ -316,6 +316,7 @@ class CategorieControllerTest extends WebTestCase
         $this->assertNotNull($updated);
         $this->assertSame($newTitle, $updated->getTitre());
         $this->assertSame($originalSlug, $updated->getSlug());
+        $this->assertSame($description, $updated->getDescriptif());
     }
 
     public function testEditPreservesSlugForNormalUser(): void
@@ -578,10 +579,9 @@ class CategorieControllerTest extends WebTestCase
             $form['categorie[duree]'] = 60;
         }
 
-        if ($form->has('categorie[descriptif]')) {
-            $form['categorie[descriptif]'] =
-                'Description nouvelle catégorie';
-        }
+        $description = '<p>Nouvelle catégorie <a href="/archives?theme=recits&amp;annee=2026"'
+            .' title="Archives des récits">Récits &amp; rencontres</a>.</p>';
+        $form['categorie[descriptif]'] = $description;
 
         if ($form->has('categorie[editeur]')) {
             $form['categorie[editeur]'] =
@@ -606,6 +606,7 @@ class CategorieControllerTest extends WebTestCase
             ->get('doctrine')
             ->getManager();
 
+        $entityManager->clear();
         $created = $entityManager
             ->getRepository(Categories::class)
             ->findOneBy([
@@ -618,7 +619,7 @@ class CategorieControllerTest extends WebTestCase
         $this->assertSame(60, $created->getDuree());
 
         $this->assertSame(
-            'Description nouvelle catégorie',
+            $description,
             $created->getDescriptif()
         );
 
