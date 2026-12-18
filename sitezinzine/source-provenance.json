@@ -276,6 +276,116 @@
           "patch_candidate": null
         }
       }
+    },
+    {
+      "id": "working-tree-4.7G",
+      "kind": "local_uncommitted_state",
+      "application": {
+        "commit": "e4cd4525eb0aca5525c750ae0218ae5afebe7e41",
+        "tag": null,
+        "status": "verified_local_git",
+        "worktree_changes": "Base Git avant migration. TinyMCE 8.12.0 dans package.json et yarn.lock locaux, build DEV uniquement."
+      },
+      "workflow": {
+        "path": null,
+        "run_id": null,
+        "status": "unknown"
+      },
+      "oci": {
+        "image": null,
+        "digest": null,
+        "status": "unknown"
+      },
+      "lockfiles": {
+        "composer.lock": {
+          "sha256": "3dd0653be2efb36e872b24c3954fbcfd7e0b587d82ce1359b0147b1f8d40f836",
+          "status": "verified"
+        },
+        "yarn.lock": {
+          "sha256": "c5b1f63c1c49d95626cf0e758eed4e78ee4c98cd5300dc9c52c30d7b4a29e490",
+          "status": "verified"
+        }
+      },
+      "tools": {
+        "yarn": "1.22.22",
+        "node": null,
+        "status": "configured_exact_runtime_not_recorded"
+      },
+      "distributed_artifacts": {
+        "files": null,
+        "status": "not_inventoried"
+      },
+      "source_archive": {
+        "sha256": null,
+        "status": "not_generated"
+      },
+      "reservations": [
+        {
+          "code": "release_build_unidentified",
+          "blocks": "generation",
+          "detail": "État local non publié. Commit de livraison, inventaire des fichiers servis et digest OCI à établir."
+        },
+        {
+          "code": "tinymce_source_mapping_unproven",
+          "blocks": "publication",
+          "detail": "Correspondance des sources au paquet npm et reconstruction de DOMPurify non prouvées."
+        },
+        {
+          "code": "language_pack_unresolved",
+          "blocks": "publication",
+          "detail": "Origine exacte et droits du pack distant fr_FR à confirmer."
+        },
+        {
+          "code": "distribution_rights_pending",
+          "blocks": "publication",
+          "detail": "Sources correspondantes, licences et notices de la livraison à valider avant publication."
+        }
+      ],
+      "tinymce": {
+        "version": "8.12.0",
+        "npm": {
+          "url": "https://registry.npmjs.org/tinymce/-/tinymce-8.12.0.tgz",
+          "integrity": "sha512-BKCi9fov+5Vy1pqxI90VMrLfLBugfb+ESm6RNuT3grfytp6A80ztrNpej29Ul1rjkCNbFMwbkgpiNJ1B2hnwDg==",
+          "git_head": null,
+          "status": "verified_tarball",
+          "git_head_status": "not_published",
+          "sha256": "ac98a07dfd82d9bfb2541ab7f69fa41170652d888c895d7d2a5d2b7d8da15b73",
+          "license_sha256": "b51d1c5ec53358d4d8745d1f6fcce764ce1bfaf82b254f6d501f42760678d4e0"
+        },
+        "distribution": {
+          "revision": "82e89b18f0391e3e14dd588489bffadb8ae65d7c",
+          "matching_files": 272,
+          "status": "verified_all_npm_files",
+          "repository": "https://github.com/tinymce/tinymce-dist"
+        },
+        "source": {
+          "public_tag": "8.12.0",
+          "revision": "b3a5ccf5869c982c116ea64543f3d4aba1c09efc",
+          "archive_sha256": null,
+          "compiled_match_status": "unproven",
+          "repository": "https://github.com/tinymce/tinymce"
+        },
+        "dompurify": {
+          "version": "3.5.0",
+          "source_revision": "d05b24333a25f6f2e949493749523563f15230e2",
+          "license": "MPL-2.0 OR Apache-2.0",
+          "proposed_option": "Apache-2.0",
+          "status": "version_verified_in_distributed_code",
+          "patch_candidate": null,
+          "public_tag": "3.5.0",
+          "repository": "https://github.com/cure53/DOMPurify",
+          "copyright": "Cure53 and other contributors",
+          "license_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        "license": "GPL-2.0-or-later",
+        "copyright": "Ephox Corporation DBA Tiny Technologies, Inc. (2025 npm, 2024 source)"
+      },
+      "dev_build": {
+        "copied_files": 262,
+        "matched_source_map_modules": 49,
+        "entrypoints.json_sha256": "1f66849b7e6b3da6d8c2b740cc1eb13082af87cb130ad2bd0cab39a8b298723a",
+        "manifest.json_sha256": "0b78239a1cfb1cd4298dd69eda8a344439af1f2fbbe8cb0b6f6faa50bb3ffc21"
+      }
     }
   ]
 }

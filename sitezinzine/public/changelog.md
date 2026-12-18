@@ -101,6 +101,19 @@
   - Téléversement réel d'images via les endpoints public et administratif.
   - Insertion, enregistrement et réouverture d'un contenu vidéo.
   - Vérification de l'unicité de l'instance TinyMCE après navigation et retour sur un formulaire.
+### Sécurité et migration de l'éditeur de texte enrichi
+- Migration de TinyMCE 7.9.1 vers 8.12.0 avec verrouillage exact de la dépendance dans Yarn.
+- Mise à jour de DOMPurify embarqué de 3.2.4 vers 3.5.0 et intégration des correctifs de sécurité identifiés.
+- Conservation des 22 plugins, des quatre configurations éditoriales et des dix intégrations de formulaires existantes.
+- Vérification de l'intégrité des ressources compilées et de leur correspondance avec la distribution installée.
+- Validation de 141 tests automatisés distincts, représentant 587 assertions PHPUnit après déduction des recouvrements.
+- Validation navigateur en DEV : conservation des contenus HTML, rédaction, annulation et rétablissement, listes, uploads public et administratif, proportions des images, synchronisation des formulaires et navigation.
+- Actualisation des notices de licences et du manifeste de provenance de TinyMCE et DOMPurify, avec conservation des déclarations historiques.
+- Vérification de la correspondance des 272 fichiers du paquet npm avec l'installation locale et le dépôt officiel de distribution TinyMCE.
+- Consolidation de la documentation technique et des réserves de provenance, sans autorisation prématurée de publication des archives de sources.
+- Validation globale de la suite PHPUnit après nettoyage des caches Symfony DEV et TEST : 4 282 tests, 36 461 assertions, aucun échec ni erreur et quatre tests ignorés.
+- Validation globale de la suite Vitest : 423 tests réussis répartis sur 20 fichiers, sans échec.
+
 
 ## [1.0.138] - 2026-12-01
 ### Ajouts

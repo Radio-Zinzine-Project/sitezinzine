@@ -24,6 +24,8 @@ Les templates sont dans [admin/evenement/index.html.twig](../../../sitezinzine/t
 
 Templates de gestion : [admin/page/index.html.twig](../../../sitezinzine/templates/admin/page/index.html.twig), [create.html.twig](../../../sitezinzine/templates/admin/page/create.html.twig), [edit.html.twig](../../../sitezinzine/templates/admin/page/edit.html.twig). Le rendu public utilise les vues `home` listées dans la cartographie.
 
+En DEV, Encore intègre TinyMCE 8.12.0 et DOMPurify 3.5.0. Le contrôleur active 22 plugins pour dix formulaires répartis en quatre configurations. Le modèle DOM se charge depuis `/build/models/dom/model.min.js`. Le [bilan du lot 4.7](tinymce-4.7.md) distingue les contrôles du build, les tests automatisés et les observations navigateur.
+
 [tinymce_controller.js](../../../sitezinzine/assets/controllers/tinymce_controller.js) gère le cycle de vie de l’éditeur et son URL d’upload. [TinyMCEController.php](../../../sitezinzine/src/Controller/Admin/TinyMCEController.php) et [TinyMCEPublicController.php](../../../sitezinzine/src/Controller/TinyMCEPublicController.php) reçoivent les fichiers et renvoient `location`. Ils écrivent sous `public/uploads/tinymce`, sans entité média distincte. Ce parcours est différent de Vich pour les images principales.
 
 ## Images configurables du site

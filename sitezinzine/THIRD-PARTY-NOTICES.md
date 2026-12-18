@@ -1,5 +1,33 @@
 # Notices des composants tiers
 
+## Développement local — lot 4.7G, 18 décembre 2026
+
+Le relevé `working-tree-4.7G` de [source-provenance.json](source-provenance.json)
+décrit le build DEV et ses empreintes. Les versions réellement servies en
+préproduction et production restent à établir séparément.
+
+- **TinyMCE 8.12.0** — Ephox Corporation DBA Tiny Technologies, Inc.
+  Conserver les mentions de copyright de 2025 dans `license.md` du
+  [paquet npm](https://registry.npmjs.org/tinymce/8.12.0) et de 2024 dans
+  [LICENSE.md](https://github.com/tinymce/tinymce/blob/8.12.0/LICENSE.md).
+  L'intégration utilise l'option GPL-2.0-or-later du paquet, qui propose aussi
+  une formule commerciale. Conserver les [notices amont](https://github.com/tinymce/tinymce/blob/8.12.0/NOTICES.txt)
+  et celles des modules concernés.
+- **DOMPurify 3.5.0** — © Cure53 and other contributors, incorporé dans le
+  cœur et le thème Silver. Le [manifeste amont](https://github.com/cure53/DOMPurify/blob/3.5.0/package.json)
+  indique MPL-2.0 OR Apache-2.0. Pour l'option Apache-2.0 proposée, conserver
+  le [texte de licence](https://github.com/cure53/DOMPurify/blob/3.5.0/LICENSE),
+  les mentions d'origine et les notices applicables. Le correctif historique
+  pour 3.2.4 ne constitue pas une preuve de modification de 3.5.0.
+
+Les 272 fichiers npm correspondent à la [distribution compilée](https://github.com/tinymce/tinymce-dist/tree/8.12.0).
+La reconstruction depuis les [sources de TinyMCE](https://github.com/tinymce/tinymce/tree/8.12.0)
+et de [DOMPurify](https://github.com/cure53/DOMPurify/tree/3.5.0) reste à établir.
+La génération et la publication d'une archive de sources pour cet état
+restent bloquées. Voir le [bilan de migration](../docs/architecture/domains/tinymce-4.7.md).
+
+## Relevé historique et hypothèse de migration 8.11.0 non retenue
+
 Relevé de préparation pour la préproduction v1.0.138. Le manifeste
 [source-provenance.json](source-provenance.json) précise les preuves et les
 réserves par version. Les notices originales des révisions utilisées doivent

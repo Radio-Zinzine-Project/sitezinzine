@@ -3706,10 +3706,10 @@ tinyglobby@^0.2.12, tinyglobby@^0.2.13, tinyglobby@^0.2.15:
     fdir "^6.5.0"
     picomatch "^4.0.4"
 
-tinymce@^7.9.1:
-  version "7.9.1"
-  resolved "https://registry.npmjs.org/tinymce/-/tinymce-7.9.1.tgz"
-  integrity sha512-zaOHwmiP1EqTeLRXAvVriDb00JYnfEjWGPdKEuac7MiZJ5aiDMZ4Unc98Gmajn+PBljOmO1GKV6G0KwWn3+k8A==
+tinymce@8.12.0:
+  version "8.12.0"
+  resolved "https://registry.npmjs.org/tinymce/-/tinymce-8.12.0.tgz#14925654df5d6c2c71937c996eee71da5458d3d1"
+  integrity sha512-BKCi9fov+5Vy1pqxI90VMrLfLBugfb+ESm6RNuT3grfytp6A80ztrNpej29Ul1rjkCNbFMwbkgpiNJ1B2hnwDg==
 
 tinyrainbow@^3.1.0:
   version "3.2.0"
