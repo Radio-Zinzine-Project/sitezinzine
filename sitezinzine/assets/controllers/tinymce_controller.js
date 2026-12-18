@@ -128,8 +128,8 @@ disconnect() {
       content_style: `html { background: linear-gradient(#E4013A, #B81C61); }`,
       body_class: bodyClass,
 
-      language: "fr_FR",
-      language_url: "https://cdn.tiny.cloud/1/no-api-key/tinymce/6/langs/fr_FR.js",
+      language: "fr-FR",
+      language_url: "/build/langs/fr-FR.js",
 
       plugins: [
         "advlist","autolink","lists","link","image","charmap","preview",

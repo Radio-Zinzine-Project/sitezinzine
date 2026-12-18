@@ -29,6 +29,7 @@ Encore
       { from: path.resolve(__dirname, 'node_modules/tinymce/themes'), to: 'themes' },
       { from: path.resolve(__dirname, 'node_modules/tinymce/plugins'), to: 'plugins' },
       { from: path.resolve(__dirname, 'node_modules/tinymce/models'), to: 'models' },
+      { from: path.resolve(__dirname, 'assets/tinymce/langs/fr-FR.js'), to: 'langs/fr-FR.js' },
     ],
   }))
 ;

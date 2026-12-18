@@ -96,6 +96,11 @@ describe('Montage du champ de texte riche', () => {
 })
 
 describe('Options transmises à TinyMCE', () => {
+    const frenchLanguage = {
+        language: 'fr-FR',
+        language_url: '/build/langs/fr-FR.js',
+    }
+
     test('configure les ressources locales, la langue et les outils éditoriaux', async () => {
         await mountController('tinymce', TinymceController,
             '<div data-controller="tinymce"><textarea id="description"></textarea></div>')
@@ -106,8 +111,7 @@ describe('Options transmises à TinyMCE', () => {
             base_url: '/build',
             skin_url: '/build/skins/ui/oxide',
             suffix: '.min',
-            language: 'fr_FR',
-            language_url: expect.stringMatching(/\/fr_FR\.js$/),
+            ...frenchLanguage,
             license_key: 'gpl',
             plugins: expect.arrayContaining(['lists', 'link', 'image', 'media', 'table', 'code', 'preview']),
             relative_urls: false,
@@ -145,6 +149,7 @@ describe('Options transmises à TinyMCE', () => {
         vi.advanceTimersByTime(0)
 
         const [options] = tinymce.init.mock.calls[0]
+        expect(options).toMatchObject(frenchLanguage)
         expect(options.body_class).toBe(bodyClass)
         expect(options.content_css).toEqual([
             ...styles,

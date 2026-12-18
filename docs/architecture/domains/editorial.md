@@ -28,6 +28,98 @@ En DEV, Encore intègre TinyMCE 8.12.0 et DOMPurify 3.5.0. Le contrôleur active
 
 [tinymce_controller.js](../../../sitezinzine/assets/controllers/tinymce_controller.js) gère le cycle de vie de l’éditeur et son URL d’upload. [TinyMCEController.php](../../../sitezinzine/src/Controller/Admin/TinyMCEController.php) et [TinyMCEPublicController.php](../../../sitezinzine/src/Controller/TinyMCEPublicController.php) reçoivent les fichiers et renvoient `location`. Ils écrivent sous `public/uploads/tinymce`, sans entité média distincte. Ce parcours est différent de Vich pour les images principales.
 
+### Français de TinyMCE — bilan DEV du lot 4.8
+
+L’audit 4.8A n’a pas établi les droits de redistribution des packs français
+Tiny examinés. L’équipe a retenu le catalogue français WordPress 6.8 sous
+GPL-2.0-or-later. La développeuse accepte la réserve sur l’origine historique
+individuelle des traductions. Le [dictionnaire intégré sous GPL-3.0-or-later](../../../sitezinzine/THIRD-PARTY-NOTICES.md)
+réunit 135 reprises directes, 36 adaptations et 115 traductions originales
+Radio Zinzine réalisées à partir des clés anglaises de TinyMCE 8.12.0.
+
+Les quatre configurations partagent les options Stimulus `language: "fr-FR"`
+et `language_url: "/build/langs/fr-FR.js"` à la place du CDN linguistique TinyMCE 6.
+Dans [Encore](../../../sitezinzine/webpack.config.js), CopyPlugin copie
+le [dictionnaire maintenable](../../../sitezinzine/assets/tinymce/langs/fr-FR.js)
+vers `public/build/langs/fr-FR.js`. TinyMCE charge le script et reçoit les
+286 clés par un seul appel à `tinymce.addI18n`. Le moteur installé conserve
+l’anglais pour une clé absente, comportement vérifié dans jsdom.
+
+**Compilation et tests (4.8C).** La compilation DEV a réussi. Le manifeste
+référence la copie de 18 215 octets, identique à la source, avec le même SHA-256
+`2fe60c2f00069a8ed550fa13d85ec776235d4b494c5ee931f36ab031212cdba8`.
+Les 46 tests Vitest ciblés ont réussi, dont 36 pour le contrôleur et 10 pour
+le dictionnaire. Ces derniers vérifient notamment les clés de la fixture
+indépendante issue de l’audit, les doublons, les paramètres et les notices.
+
+#### Observations manuelles de l’utilisatrice en DEV (4.8D)
+
+- **Chargement.** Réponse HTTP 200 pour `/build/langs/fr-FR.js`. Aucune
+  requête observée avec le filtre réseau `cdn.tiny.cloud`.
+- **Interface.** Barre d’outils, menus principaux, dialogues image, lien et média
+  et infobulles des listes en français. Contrôle visuel des catégories, du champ
+  de recherche et des commandes des sélecteurs de caractères spéciaux et d’émojis.
+  Les dialogues de tableaux, de couleurs et de propriétés des listes n’ont pas
+  fait l’objet d’une vérification exhaustive.
+- **Formulaires.** Un exemple par configuration a été contrôlé visuellement
+  (émission standard, création publique d’annonce, modification administrative
+  d’annonce et création administrative de page).
+- **Turbo.** Depuis une fiche d’émission, passage à la liste puis retour navigateur
+  sans rafraîchissement. L’utilisatrice a validé la restauration de l’éditeur,
+  son contenu et le nombre d’instances. Aucun avertissement linguistique observé
+  avec le filtre console `language`.
+
+**Incident sur l’annonce publique (4.8D.4).** Les chevrons des listes
+apparaissaient sous les icônes avec une ligne horizontale parasite. L’audit
+statique avait envisagé un retour à la ligne lié à `flex-wrap`. Le DOM réel
+présentait des conteneurs `.tox-split-button` englobant les chevrons avec
+`display: block` calculé. Le passage temporaire à `display: flex` dans la
+console corrigeait les deux symptômes. Le navigateur exécutait encore TinyMCE
+7.9.1. Après **Ctrl + F5**, la version 8.12.0 a été confirmée et l’anomalie
+avait disparu. Le cache navigateur est la cause probable. La combinaison exacte
+des ressources en cache reste inconnue. La piste CSS initiale est abandonnée.
+Aucune modification CSS, Twig, JavaScript ou fournisseur n’a été nécessaire
+pour cet incident.
+
+#### Maintenance et limites
+
+Pour ajouter une traduction, relever la clé anglaise exacte dans TinyMCE,
+vérifier son accessibilité et l’ajouter à la [fixture indépendante](../../../sitezinzine/tests/js/fixtures/tinymce-fr-FR-keys.json).
+Conserver casse, ponctuation et paramètres. Classer la traduction dans les
+reprises WordPress, les adaptations ou les créations originales. Indiquer les
+`msgid` et `msgctxt` particuliers et la formulation initiale en cas d’adaptation.
+Actualiser les décomptes, les assertions de périmètre et les empreintes du
+nouveau relevé, puis lancer les [tests du dictionnaire](../../../sitezinzine/tests/js/tinymce_fr_FR.test.js)
+et [du contrôleur](../../../sitezinzine/tests/js/controllers/tinymce_controller.test.js).
+
+La traduction exhaustive et les noms individuels des caractères et des émojis
+sont reportés après la mise en production. La recherche en français dans ces
+collections, les collisions possibles avec les noms d’émojis et les erreurs
+d’upload propres à Stimulus restent à traiter. Les trois clés conditionnelles
+`List Properties`, `List properties...` et `Start list at number` restent exclues.
+Dans une liste, l’utilisatrice n’a vu que « Lien » au menu contextuel, comportement
+antérieur à la migration et inchangé. « Get all features » reste visible en
+anglais. Sa traductibilité n’a pas été établie.
+
+### Prochaine sélection des sources
+
+La [sélection historique](../../../sitezinzine/source-allowlist.json) reste liée
+à `preproduction-v1.0.138` et au commit `84674b552eb73d4fb58795b82372a0b423790e99`.
+Pour un futur tag réel, suivre le [contrat de livraison](../../../release-sources/README.md)
+dans `release-sources/<tag>/declaration.json`. Déclarer explicitement comme
+entrées Git requises, relativement à `sitezinzine/`, les fichiers suivants
+suivis dans le commit livré :
+
+- `assets/tinymce/langs/fr-FR.js` avec ses commentaires, `assets/controllers/tinymce_controller.js`,
+  `webpack.config.js`, `package.json` et `yarn.lock` avec les autres entrées du build.
+- `LICENSE`, `THIRD-PARTY-NOTICES.md` et `source-provenance.json` à jour.
+  Renseigner aussi le relevé de livraison, les sources et notices amont
+  nécessaires avec leurs révisions et empreintes selon le [contrat de sélection](../../../tools/source_archive/README.md).
+
+Vérifier ces pièces dans l’archive et comparer la copie servie au JavaScript
+maintenable. Le [relevé de travail](../../../sitezinzine/source-provenance.json)
+ne lève aucune réserve du [lot 4.7](tinymce-4.7.md) et n’autorise aucune publication.
+
 ## Images configurables du site
 
 [SiteImageController.php](../../../sitezinzine/src/Controller/Admin/SiteImageController.php) → [SiteImageType.php](../../../sitezinzine/src/Form/SiteImageType.php) → [SiteImage.php](../../../sitezinzine/src/Entity/SiteImage.php) / [SiteImageRepository.php](../../../sitezinzine/src/Repository/SiteImageRepository.php) → Vich `site_images`. Pas de service métier ni de Stimulus dédié.

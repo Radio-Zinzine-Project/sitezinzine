@@ -113,6 +113,7 @@
 - Consolidation de la documentation technique et des réserves de provenance, sans autorisation prématurée de publication des archives de sources.
 - Validation globale de la suite PHPUnit après nettoyage des caches Symfony DEV et TEST : 4 282 tests, 36 461 assertions, aucun échec ni erreur et quatre tests ignorés.
 - Validation globale de la suite Vitest : 423 tests réussis répartis sur 20 fichiers, sans échec.
+- Localisation française de TinyMCE 8.12.0 : intégration d'un dictionnaire local de 286 clés, suppression du recours au CDN linguistique, documentation des licences et de la provenance des traductions, validation des quatre configurations éditoriales et ajout de tests automatisés dédiés.
 
 
 ## [1.0.138] - 2026-12-01

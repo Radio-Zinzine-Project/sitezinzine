@@ -386,6 +386,304 @@
         "entrypoints.json_sha256": "1f66849b7e6b3da6d8c2b740cc1eb13082af87cb130ad2bd0cab39a8b298723a",
         "manifest.json_sha256": "0b78239a1cfb1cd4298dd69eda8a344439af1f2fbbe8cb0b6f6faa50bb3ffc21"
       }
+    },
+    {
+      "id": "working-tree-4.8B.4",
+      "kind": "local_uncommitted_state",
+      "application": {
+        "commit": "b241ddd64b4f8f45f33042bd2aef5d2ab309781d",
+        "tag": null,
+        "status": "verified_local_git",
+        "worktree_changes": "Base Git du lot 4.7 clôturé. Dictionnaire français, contrôleur, configuration Encore, tests et notices en cours de travail. Aucune livraison identifiée."
+      },
+      "workflow": {
+        "path": null,
+        "run_id": null,
+        "status": "unknown"
+      },
+      "oci": {
+        "image": null,
+        "digest": null,
+        "status": "unknown"
+      },
+      "lockfiles": {
+        "composer.lock": {
+          "sha256": "3dd0653be2efb36e872b24c3954fbcfd7e0b587d82ce1359b0147b1f8d40f836",
+          "status": "verified"
+        },
+        "yarn.lock": {
+          "sha256": "c5b1f63c1c49d95626cf0e758eed4e78ee4c98cd5300dc9c52c30d7b4a29e490",
+          "status": "verified"
+        }
+      },
+      "tools": {
+        "yarn": "1.22.22",
+        "node": null,
+        "status": "configured_exact_runtime_not_recorded"
+      },
+      "distributed_artifacts": {
+        "files": null,
+        "status": "not_inventoried"
+      },
+      "source_archive": {
+        "sha256": null,
+        "status": "not_generated"
+      },
+      "reservations": [
+        {
+          "code": "release_build_unidentified",
+          "blocks": "generation",
+          "detail": "État local non publié. Commit de livraison, inventaire des fichiers servis et digest OCI à établir."
+        },
+        {
+          "code": "tinymce_source_mapping_unproven",
+          "blocks": "publication",
+          "detail": "Correspondance des sources au paquet npm et reconstruction de DOMPurify non prouvées."
+        },
+        {
+          "code": "language_pack_unresolved",
+          "blocks": "publication",
+          "detail": "Le dictionnaire local remplace le pack distant TinyMCE 6 dans les sources. Avant publication, compiler, comparer la copie au fichier source, vérifier le chargement local sans CDN dans le navigateur et constituer puis vérifier l’archive correspondante. Les réserves historiques restent ouvertes."
+        },
+        {
+          "code": "distribution_rights_pending",
+          "blocks": "publication",
+          "detail": "Sources correspondantes, licences et notices de la livraison à valider avant publication."
+        }
+      ],
+      "tinymce": {
+        "version": "8.12.0",
+        "npm": {
+          "url": "https://registry.npmjs.org/tinymce/-/tinymce-8.12.0.tgz",
+          "integrity": "sha512-BKCi9fov+5Vy1pqxI90VMrLfLBugfb+ESm6RNuT3grfytp6A80ztrNpej29Ul1rjkCNbFMwbkgpiNJ1B2hnwDg==",
+          "git_head": null,
+          "status": "verified_tarball",
+          "git_head_status": "not_published",
+          "sha256": "ac98a07dfd82d9bfb2541ab7f69fa41170652d888c895d7d2a5d2b7d8da15b73",
+          "license_sha256": "b51d1c5ec53358d4d8745d1f6fcce764ce1bfaf82b254f6d501f42760678d4e0"
+        },
+        "distribution": {
+          "revision": "82e89b18f0391e3e14dd588489bffadb8ae65d7c",
+          "matching_files": 272,
+          "status": "verified_all_npm_files",
+          "repository": "https://github.com/tinymce/tinymce-dist"
+        },
+        "source": {
+          "public_tag": "8.12.0",
+          "revision": "b3a5ccf5869c982c116ea64543f3d4aba1c09efc",
+          "archive_sha256": null,
+          "compiled_match_status": "unproven",
+          "repository": "https://github.com/tinymce/tinymce"
+        },
+        "dompurify": {
+          "version": "3.5.0",
+          "source_revision": "d05b24333a25f6f2e949493749523563f15230e2",
+          "license": "MPL-2.0 OR Apache-2.0",
+          "proposed_option": "Apache-2.0",
+          "status": "version_verified_in_distributed_code",
+          "patch_candidate": null,
+          "public_tag": "3.5.0",
+          "repository": "https://github.com/cure53/DOMPurify",
+          "copyright": "Cure53 and other contributors",
+          "license_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        "license": "GPL-2.0-or-later",
+        "copyright": "Ephox Corporation DBA Tiny Technologies, Inc. (2025 npm, 2024 source)",
+        "language_pack": {
+          "language": "fr-FR",
+          "path": "assets/tinymce/langs/fr-FR.js",
+          "sha256": "2fe60c2f00069a8ed550fa13d85ec776235d4b494c5ee931f36ab031212cdba8",
+          "status": "verified",
+          "license": "GPL-3.0-or-later",
+          "copyright": "Copyright (C) 2024-2026 Éloïse McGlasson (contributions Radio Zinzine)",
+          "english_keys": "Cœur, thème Silver et plugins du paquet TinyMCE 8.12.0 sous GPL-2.0-or-later. Révision publique de référence indiquée dans tinymce.source, sans preuve de reconstruction.",
+          "wordpress": {
+            "version": "6.8",
+            "license": "GPL-2.0-or-later",
+            "copyright": "WordPress 2011-2025 by the contributors et contributeurs francophones de GlotPress",
+            "catalogue": {
+              "url": "https://downloads.wordpress.org/translation/core/6.8/fr_FR.zip",
+              "path": "fr_FR.po",
+              "revision": "2025-04-23T15:44:16Z",
+              "sha256": "be6ab461eb731e3be12bc62ce3ba1125eca830fa0e7a6ef8327da3bbb163193f"
+            },
+            "mapping": {
+              "url": "https://raw.githubusercontent.com/WordPress/WordPress/6.8/wp-includes/class-wp-editor.php",
+              "sha256": "667a5696636966a0b6aed835243d8196e675e2cf5142059919ba0c13a85ad79a"
+            },
+            "detail": "Réserve acceptée par la développeuse. La licence du catalogue ne certifie pas la provenance historique individuelle des traductions."
+          },
+          "translations": {
+            "total": 286,
+            "wordpress_unchanged": 135,
+            "wordpress_adapted": 36,
+            "radio_zinzine_original": 115,
+            "detail": "Adaptations de terminologie, ponctuation, HTTPS et validation des ancres. Références msgid et msgctxt particulières et formulations antérieures dans le fichier source. Aucun pack français Tiny repris."
+          },
+          "copy": {
+            "path": "webpack.config.js",
+            "plugin": "CopyPlugin",
+            "destination": "langs/fr-FR.js",
+            "output": "public/build/langs/fr-FR.js",
+            "url": "/build/langs/fr-FR.js",
+            "sha256": null,
+            "status": "pending",
+            "detail": "Chemins vérifiés dans la configuration. Compilation, empreinte de la copie et contrôle navigateur en attente."
+          }
+        }
+      }
+    },
+    {
+      "id": "working-tree-4.8E",
+      "kind": "local_uncommitted_state",
+      "application": {
+        "commit": "b241ddd64b4f8f45f33042bd2aef5d2ab309781d",
+        "tag": null,
+        "status": "verified_local_git",
+        "worktree_changes": "Base Git du lot 4.7. Dictionnaire et intégration locale du lot 4.8 validés en DEV. Aucun commit de livraison identifié."
+      },
+      "workflow": {
+        "path": null,
+        "run_id": null,
+        "status": "unknown"
+      },
+      "oci": {
+        "image": null,
+        "digest": null,
+        "status": "unknown"
+      },
+      "lockfiles": {
+        "composer.lock": {
+          "sha256": "3dd0653be2efb36e872b24c3954fbcfd7e0b587d82ce1359b0147b1f8d40f836",
+          "status": "verified"
+        },
+        "yarn.lock": {
+          "sha256": "c5b1f63c1c49d95626cf0e758eed4e78ee4c98cd5300dc9c52c30d7b4a29e490",
+          "status": "verified"
+        }
+      },
+      "tools": {
+        "yarn": "1.22.22",
+        "node": null,
+        "status": "configured_exact_runtime_not_recorded"
+      },
+      "distributed_artifacts": {
+        "files": null,
+        "status": "not_inventoried"
+      },
+      "source_archive": {
+        "sha256": null,
+        "status": "not_generated"
+      },
+      "reservations": [
+        {
+          "code": "release_build_unidentified",
+          "blocks": "generation",
+          "detail": "État local non publié. Commit de livraison, inventaire des fichiers servis et digest OCI à établir."
+        },
+        {
+          "code": "tinymce_source_mapping_unproven",
+          "blocks": "publication",
+          "detail": "Correspondance des sources au paquet npm et reconstruction de DOMPurify non prouvées."
+        },
+        {
+          "code": "language_pack_unresolved",
+          "blocks": "publication",
+          "detail": "Copie et chargement local constatés en DEV. Pour la livraison réelle, vérifier la ressource distribuée, les requêtes du navigateur, les droits et l’inclusion du dictionnaire maintenable et de ses notices dans l’archive correspondante. Réserves historiques inchangées."
+        },
+        {
+          "code": "distribution_rights_pending",
+          "blocks": "publication",
+          "detail": "Sources correspondantes, licences et notices de la livraison à valider avant publication."
+        }
+      ],
+      "tinymce": {
+        "version": "8.12.0",
+        "npm": {
+          "url": "https://registry.npmjs.org/tinymce/-/tinymce-8.12.0.tgz",
+          "integrity": "sha512-BKCi9fov+5Vy1pqxI90VMrLfLBugfb+ESm6RNuT3grfytp6A80ztrNpej29Ul1rjkCNbFMwbkgpiNJ1B2hnwDg==",
+          "git_head": null,
+          "status": "verified_tarball",
+          "git_head_status": "not_published",
+          "sha256": "ac98a07dfd82d9bfb2541ab7f69fa41170652d888c895d7d2a5d2b7d8da15b73",
+          "license_sha256": "b51d1c5ec53358d4d8745d1f6fcce764ce1bfaf82b254f6d501f42760678d4e0"
+        },
+        "distribution": {
+          "revision": "82e89b18f0391e3e14dd588489bffadb8ae65d7c",
+          "matching_files": 272,
+          "status": "verified_all_npm_files",
+          "repository": "https://github.com/tinymce/tinymce-dist"
+        },
+        "source": {
+          "public_tag": "8.12.0",
+          "revision": "b3a5ccf5869c982c116ea64543f3d4aba1c09efc",
+          "archive_sha256": null,
+          "compiled_match_status": "unproven",
+          "repository": "https://github.com/tinymce/tinymce"
+        },
+        "dompurify": {
+          "version": "3.5.0",
+          "source_revision": "d05b24333a25f6f2e949493749523563f15230e2",
+          "license": "MPL-2.0 OR Apache-2.0",
+          "proposed_option": "Apache-2.0",
+          "status": "version_verified_in_distributed_code",
+          "patch_candidate": null,
+          "public_tag": "3.5.0",
+          "repository": "https://github.com/cure53/DOMPurify",
+          "copyright": "Cure53 and other contributors",
+          "license_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        "license": "GPL-2.0-or-later",
+        "copyright": "Ephox Corporation DBA Tiny Technologies, Inc. (2025 npm, 2024 source)",
+        "language_pack": {
+          "language": "fr-FR",
+          "path": "assets/tinymce/langs/fr-FR.js",
+          "sha256": "2fe60c2f00069a8ed550fa13d85ec776235d4b494c5ee931f36ab031212cdba8",
+          "status": "verified",
+          "license": "GPL-3.0-or-later",
+          "copyright": "Copyright (C) 2024-2026 Éloïse McGlasson (contributions Radio Zinzine)",
+          "english_keys": "Cœur, thème Silver et plugins du paquet TinyMCE 8.12.0 sous GPL-2.0-or-later. Révision publique de référence indiquée dans tinymce.source, sans preuve de reconstruction.",
+          "wordpress": {
+            "version": "6.8",
+            "license": "GPL-2.0-or-later",
+            "copyright": "WordPress 2011-2025 by the contributors et contributeurs francophones de GlotPress",
+            "catalogue": {
+              "url": "https://downloads.wordpress.org/translation/core/6.8/fr_FR.zip",
+              "path": "fr_FR.po",
+              "revision": "2025-04-23T15:44:16Z",
+              "sha256": "be6ab461eb731e3be12bc62ce3ba1125eca830fa0e7a6ef8327da3bbb163193f"
+            },
+            "mapping": {
+              "url": "https://raw.githubusercontent.com/WordPress/WordPress/6.8/wp-includes/class-wp-editor.php",
+              "sha256": "667a5696636966a0b6aed835243d8196e675e2cf5142059919ba0c13a85ad79a"
+            },
+            "detail": "Réserve acceptée par la développeuse. La licence du catalogue ne certifie pas la provenance historique individuelle des traductions."
+          },
+          "translations": {
+            "total": 286,
+            "wordpress_unchanged": 135,
+            "wordpress_adapted": 36,
+            "radio_zinzine_original": 115,
+            "detail": "Adaptations de terminologie, ponctuation, HTTPS et validation des ancres. Références msgid et msgctxt particulières et formulations antérieures dans le fichier source. Aucun pack français Tiny repris."
+          },
+          "copy": {
+            "path": "webpack.config.js",
+            "plugin": "CopyPlugin",
+            "destination": "langs/fr-FR.js",
+            "output": "public/build/langs/fr-FR.js",
+            "url": "/build/langs/fr-FR.js",
+            "sha256": "2fe60c2f00069a8ed550fa13d85ec776235d4b494c5ee931f36ab031212cdba8",
+            "status": "verified",
+            "detail": "DEV uniquement, lot 4.8C. Copie conforme octet pour octet (18 215 octets, 286 clés). URL référencée dans manifest.json."
+          }
+        }
+      },
+      "dev_build": {
+        "entrypoints.json_sha256": "1f66849b7e6b3da6d8c2b740cc1eb13082af87cb130ad2bd0cab39a8b298723a",
+        "manifest.json_sha256": "67ac153a6f7f07e3e7a00f8218ddd17631db2dec298dec541c900de7bbd2a895",
+        "detail": "4.8C — yarn.cmd dev réussi. 271 fichiers dont 262 ressources TinyMCE inchangées et le dictionnaire local. Vitest ciblé avec --no-cache, 36 tests du contrôleur et 10 du dictionnaire réussis sur 46.",
+        "browser_observations": "4.8D — Contrôles manuels rapportés par l’utilisatrice en DEV. HTTP 200 pour /build/langs/fr-FR.js, aucune requête observée avec le filtre cdn.tiny.cloud. Quatre configurations et retour Turbo contrôlés. Portée et limites dans docs/architecture/domains/editorial.md."
+      }
     }
   ]
 }

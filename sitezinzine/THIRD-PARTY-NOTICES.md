@@ -1,5 +1,52 @@
 # Notices des composants tiers
 
+## Dictionnaire français — bilan DEV du lot 4.8E
+
+Le relevé [working-tree-4.8E](source-provenance.json) complète celui de 4.8B.4.
+La compilation DEV a copié le dictionnaire et ses notices à l’identique dans
+`public/build/langs/fr-FR.js`. L’utilisatrice a constaté son chargement local
+en DEV. Pour la livraison réelle, vérifier les octets servis, les droits et
+la présence de la source maintenable et de ses notices dans l’archive
+correspondante. Les réserves de provenance et de publication restent ouvertes.
+
+## Dictionnaire français local — lot 4.8B.4, 18 décembre 2026
+
+Le relevé [working-tree-4.8B.4](source-provenance.json) concerne les sources
+locales. Le [dictionnaire fr-FR](assets/tinymce/langs/fr-FR.js) est diffusé
+sous [GPL-3.0-or-later](LICENSE) dans Radio Zinzine. Copyright (C) 2024-2026
+Éloïse McGlasson pour les contributions originales. SHA-256 du fichier source
+`2fe60c2f00069a8ed550fa13d85ec776235d4b494c5ee931f36ab031212cdba8`.
+
+- **Clés anglaises** du cœur, du thème Silver et des plugins du [paquet TinyMCE 8.12.0](https://registry.npmjs.org/tinymce/-/tinymce-8.12.0.tgz),
+  option GPL-2.0-or-later. Copyright Ephox Corporation DBA Tiny Technologies, Inc.
+  (2025 dans le paquet, 2024 dans les [sources de référence](https://github.com/tinymce/tinymce/tree/b3a5ccf5869c982c116ea64543f3d4aba1c09efc)).
+  Les notices et limites de preuve du lot 4.7G restent applicables.
+- **WordPress 6.8** — Copyright 2011-2025 by the contributors.
+  Le catalogue français des contributeurs de GlotPress déclare la même
+  [licence que WordPress](https://github.com/WordPress/WordPress/blob/6.8/license.txt),
+  GPL-2.0-or-later. Révision du 23 avril 2025 à 15:44:16 UTC.
+  SHA-256 de `fr_FR.po` extrait de [l’archive française](https://downloads.wordpress.org/translation/core/6.8/fr_FR.zip)
+  `be6ab461eb731e3be12bc62ce3ba1125eca830fa0e7a6ef8327da3bbb163193f`.
+  SHA-256 des [correspondances de l’éditeur](https://github.com/WordPress/WordPress/blob/6.8/wp-includes/class-wp-editor.php)
+  `667a5696636966a0b6aed835243d8196e675e2cf5142059919ba0c13a85ad79a` (`class-wp-editor.php`).
+
+Sur 286 clés, 135 traductions WordPress sont inchangées, 36 sont adaptées
+et 115 ont été traduites par Radio Zinzine depuis les clés anglaises. Les
+adaptations portent notamment sur les listes, les tableaux, le texte alternatif,
+la ponctuation, le préfixe HTTPS et les caractères autorisés dans les ancres.
+Conserver les commentaires du dictionnaire avec les formulations antérieures
+et les références particulières aux `msgid` et `msgctxt`. La développeuse
+accepte la réserve sur l’origine historique de chaque traduction WordPress,
+que la déclaration du catalogue ne permet pas de certifier.
+
+Le contrôleur local remplace le pack distant TinyMCE 6 par ce dictionnaire.
+Aucun pack français Tiny n’a servi à le traduire. Les réserves des anciennes
+distributions restent ouvertes. Pour la future livraison, il reste à compiler,
+à comparer la copie au fichier source, à observer le chargement local sans
+CDN linguistique et à constituer puis vérifier l’archive des sources.
+Les autres réserves GPL restent en vigueur. Ce relevé n’autorise ni génération
+ni publication d’archive.
+
 ## Développement local — lot 4.7G, 18 décembre 2026
 
 Le relevé `working-tree-4.7G` de [source-provenance.json](source-provenance.json)
