@@ -29,33 +29,37 @@ class EmissionShowController extends AbstractController
         PaginatorInterface $paginator,
         Request $request
     ): Response {
+        if ($emission->isDeleted()) {
+            throw $this->createNotFoundException();
+        }
+
         $theme = $emission->getTheme();
-        $themeGroups = $emissionRepository->getThemeGroups();
+        $themesInGroup = [];
+        $relatedEmissions = null;
 
-        if (!$theme) {
-            throw $this->createNotFoundException('Le thème de cette émission n\'existe pas.');
-        }
+        if (null !== $theme) {
+            $themeGroups = $emissionRepository->getThemeGroups();
+            $currentThemeId = $theme->getId();
 
-        $currentThemeId = $theme->getId();
-
-        $groupKey = null;
-        foreach ($themeGroups as $key => $ids) {
-            if (in_array($currentThemeId, $ids)) {
-                $groupKey = $key;
-                break;
+            $groupKey = null;
+            foreach ($themeGroups as $key => $ids) {
+                if (in_array($currentThemeId, $ids)) {
+                    $groupKey = $key;
+                    break;
+                }
             }
+
+            $relatedThemeIds = $themeGroups[$groupKey] ?? [];
+
+            // Pour les boutons
+            $themesInGroup = $themeRepository->findBy(['id' => $relatedThemeIds]);
+
+            // Liste des émissions liées avec pagination
+            $relatedEmissions = $emissionRepository->paginateEmissionsByThemeGroup(
+                $relatedThemeIds,
+                $request->query->getInt('page', 1)
+            );
         }
-
-        $relatedThemeIds = $themeGroups[$groupKey] ?? [];
-
-        // Pour les boutons
-        $themesInGroup = $themeRepository->findBy(['id' => $relatedThemeIds]);
-
-        // Liste des émissions liées avec pagination
-        $relatedEmissions = $emissionRepository->paginateEmissionsByThemeGroup(
-            $relatedThemeIds,
-            $request->query->getInt('page', 1)
-        );
 
         // Dernières diffusions publiées de l'émission
         $latestDiffusions = $diffusionRepository->findLatestByEmission(

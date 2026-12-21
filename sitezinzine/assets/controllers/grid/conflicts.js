@@ -25,6 +25,8 @@ export function getConflictTypeLabel(postit) {
       return 'Chevauchement dans la même règle'
     case 'rule_overlap':
       return 'Chevauchement entre règles'
+    case 'regular_manual_overlap':
+      return 'Chevauchement entre une programmation régulière et une programmation manuelle'
     case 'multiple':
       return 'Conflits multiples'
     default:
@@ -53,7 +55,7 @@ export function buildConflictSummary(context, postit) {
   const conflictCount = parseInt(postit.dataset.conflictCount || '0', 10)
   const severityLabel = context.getConflictSeverityLabel(postit)
   const typeLabel = context.getConflictTypeLabel(postit)
-  const conflicts = context.parseConflictWith(postit)
+  const conflicts = buildConflictGroup(context, postit).slice(1)
 
   let html = `
     <div style="margin-top:10px; padding-top:10px; border-top:1px solid #ececec;">
@@ -151,11 +153,13 @@ export function buildConflictArbitrationUI(context, postit) {
     return ''
   }
 
+  const readonly = context.isReadonly?.() || occurrences[0].sourceType === 'diffusion'
+  const regularSelection = occurrences[0].kind === 'regular'
   let html = `
     <div class="conflict-section">
-      <div class="conflict-title">⚠ Résolution du conflit</div>
+      <div class="conflict-title">⚠ ${readonly ? 'Consultation du conflit' : 'Résolution du conflit'}</div>
       <div class="conflict-help">
-        Choisis directement une action sur le créneau que tu veux modifier.
+        Sélectionne une programmation pour la consulter dans la grille.
       </div>
   `
 
@@ -176,7 +180,9 @@ export function buildConflictArbitrationUI(context, postit) {
 
     let actionsHtml = ''
 
-    if (isSelected && isProjectedOverride) {
+    const manual = item.kind === 'manual'
+    const canArbitrate = !readonly && regularSelection && !manual && item.sourceType !== 'diffusion'
+    if (canArbitrate && isSelected && isProjectedOverride) {
       actionsHtml = `
         <button type="button" class="btn-arbitration" data-action="click->grid#clearReschedule">
           Revenir au créneau d’origine
@@ -186,7 +192,7 @@ export function buildConflictArbitrationUI(context, postit) {
           Annuler ce créneau
         </button>
       `
-    } else if (isSelected) {
+    } else if (canArbitrate && isSelected) {
       actionsHtml = `
         <button type="button" class="btn-arbitration" data-action="click->grid#reschedulePreviousWeek">
           Décaler à la semaine précédente
@@ -212,7 +218,7 @@ export function buildConflictArbitrationUI(context, postit) {
           Annuler ce créneau
         </button>
       `
-    } else {
+    } else if (canArbitrate) {
       actionsHtml = `
         <button type="button" class="btn-arbitration" data-action="click->grid#arbitratePreviousWeek" data-conflict-index="${otherConflictIndex}">
           Décaler -1 semaine
@@ -226,7 +232,15 @@ export function buildConflictArbitrationUI(context, postit) {
           Annuler ce créneau
         </button>
       `
+    }
 
+    // Même collection que getConflictItem, y compris les cartes sans arbitrage.
+    if (!isSelected) {
+      actionsHtml = `
+        <button type="button" class="btn-arbitration" data-action="click->grid#selectConflictPostit" data-conflict-index="${otherConflictIndex}">
+          Sélectionner le post-it
+        </button>
+      ` + actionsHtml
       otherConflictIndex++
     }
 
@@ -237,6 +251,7 @@ export function buildConflictArbitrationUI(context, postit) {
           ${badge}
         </div>
 
+        ${item.title ? `<div class="conflict-card__meta">${escapeHtml(item.title)}</div>` : ''}
         ${ruleDisplayName ? `<div class="conflict-card__meta">${escapeHtml(ruleDisplayName)}</div>` : ''}
 
         <div class="conflict-card__meta">
@@ -244,7 +259,8 @@ export function buildConflictArbitrationUI(context, postit) {
         </div>
 
         <div class="conflict-card__meta">
-          ${escapeHtml(typeLabel)}
+          ${manual ? 'Manuelle' : 'Régulière'} · ${escapeHtml(typeLabel)}
+          ${item.conflictSeverity ? ' · ' + getConflictSeverityLabel({ dataset: item }) : ''}
         </div>
 
         <div class="conflict-card__actions">
@@ -259,53 +275,65 @@ export function buildConflictArbitrationUI(context, postit) {
   return html
 }
 
-export function buildConflictGroup(context, postit) {
-  const selected = {
-    segmentKey: postit.dataset.segmentKey || '',
-    slotId: postit.dataset.slotId || '',
-    ruleId: postit.dataset.ruleId || '',
-    ruleDisplayName: postit.dataset.ruleDisplayName || '',
-    categoryTitle: postit.dataset.categoryTitle || 'Catégorie inconnue',
-    broadcastRank: parseInt(postit.dataset.broadcastRank || '1', 10),
-    startsAt:
-      postit.dataset.originalStartsAt ||
-      postit.dataset.startsAt ||
-      '',
-    endsAt: postit.dataset.endsAt || '',
-    isProjectedOverride: postit.dataset.isProjectedOverride === 'true',
-    projectionType: postit.dataset.projectionType || '',
-    isSelectedOccurrence: true
+function postitReference({ dataset: data }) {
+  const common = {
+    // Une réservation régulière peut rester sans diffusion dans une semaine publiée.
+    sourceType: data.diffusionId || data.sourceType === 'diffusion' ? 'diffusion' : 'draft',
+    draftId: data.draftId || null,
+    diffusionId: data.diffusionId || null,
+    categoryTitle: data.categoryTitle || 'Catégorie inconnue',
+    title: data.assignedEmissionTitle || '',
+    broadcastRank: parseInt(data.broadcastRank || '1', 10),
+    startsAt: data.startsAt || '',
+    endsAt: data.endsAt || '',
+    conflictType: data.conflictType,
+    conflictSeverity: data.conflictSeverity,
+  }
+  if (data.isManualDraft === 'true') {
+    return { ...common, kind: 'manual', draftType: data.draftType }
+  }
+  return {
+    ...common, kind: 'regular',
+    segmentKey: data.segmentKey || '',
+    slotId: data.slotId || '',
+    ruleId: data.ruleId || '',
+    ruleDisplayName: data.ruleDisplayName || '',
+    originalStartsAt: data.originalStartsAt || '',
+    isProjectedOverride: data.isProjectedOverride === 'true',
+    projectionType: data.projectionType || '',
+  }
+}
+
+function sameOccurrence(a, b) {
+  if ((a.kind ?? 'regular') !== (b.kind ?? 'regular')) return false
+  if (a.sourceType && b.sourceType && a.sourceType !== b.sourceType) return false
+  if (a.kind === 'manual') {
+    const key = a.sourceType === 'diffusion' ? 'diffusionId' : 'draftId'
+    return Boolean(a[key] && b[key] && String(a[key]) === String(b[key]))
   }
 
-  const conflicts = context.parseConflictWith(postit)
+  if (a.segmentKey && b.segmentKey) return a.segmentKey === b.segmentKey
+  const origin = a.originalStartsAt || a.startsAt
+  return Boolean(a.slotId && b.slotId && String(a.slotId) === String(b.slotId) &&
+    origin && origin === (b.originalStartsAt || b.startsAt))
+}
 
-  const all = [selected, ...conflicts]
-  const deduped = []
+export function matchesConflictPostit(postit, item) {
+  const ref = postitReference(postit)
+  if (!sameOccurrence(ref, item)) return false
+  const id = ref.sourceType === 'diffusion' ? 'diffusionId' : 'draftId'
+  return (!item[id] || ref[id] === String(item[id])) &&
+    (!item.startsAt || ref.startsAt === item.startsAt)
+}
 
-  all.forEach((item) => {
-    const exists = deduped.some((existing) => {
-      const sameSegmentKey =
-        item.segmentKey &&
-        existing.segmentKey &&
-        item.segmentKey === existing.segmentKey
-
-      const sameSlotAndStart =
-        item.slotId &&
-        existing.slotId &&
-        item.startsAt &&
-        existing.startsAt &&
-        String(item.slotId) === String(existing.slotId) &&
-        item.startsAt === existing.startsAt
-
-      return sameSegmentKey || sameSlotAndStart
-    })
-
-    if (!exists) {
-      deduped.push(item)
+export function buildConflictGroup(context, postit) {
+  const group = [{ ...postitReference(postit), isSelectedOccurrence: true }]
+  for (const item of context.parseConflictWith(postit)) {
+    if (item && !group.some(existing => sameOccurrence(existing, item))) {
+      group.push(item)
     }
-  })
-
-  return deduped
+  }
+  return group
 }
 
 export function buildOccurrenceTypeLabel(item) {

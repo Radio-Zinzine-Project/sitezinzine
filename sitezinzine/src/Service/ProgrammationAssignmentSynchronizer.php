@@ -398,6 +398,7 @@ final class ProgrammationAssignmentSynchronizer
             ));
         }
 
+        $emissionMinutes = $emission->getDuree();
         $slotsById = $this->indexRuleSlotsById($rule);
 
         /*
@@ -425,11 +426,13 @@ final class ProgrammationAssignmentSynchronizer
                     if ($this->regularDraftNeedsUpdate(
                         $regularDraft,
                         $segment,
+                        $emissionMinutes,
                         $expectedSlot
                     )) {
                         $this->updateRegularDraftFromSegment(
                             $regularDraft,
                             $segment,
+                            $emissionMinutes,
                             $slotsById,
                             $rule
                         );
@@ -470,11 +473,13 @@ final class ProgrammationAssignmentSynchronizer
             if ($this->regularDraftNeedsUpdate(
                 $regularDraft,
                 $segment,
+                $emissionMinutes,
                 $expectedSlot
             )) {
                 $this->updateRegularDraftFromSegment(
                     $regularDraft,
                     $segment,
+                    $emissionMinutes,
                     $slotsById,
                     $rule
                 );
@@ -509,7 +514,7 @@ final class ProgrammationAssignmentSynchronizer
                 'startsAt'
             );
 
-            $duration = $this->segmentDuration($segment);
+            $duration = $this->regularDraftDuration($segment, $emissionMinutes);
 
             $newDraft = (new DiffusionDraft())
                 ->setEmission($emission)
@@ -1089,10 +1094,11 @@ final class ProgrammationAssignmentSynchronizer
     private function regularDraftNeedsUpdate(
         DiffusionDraft $draft,
         array $segment,
+        ?int $emissionMinutes,
         ProgrammationRuleSlot $expectedSlot
     ): bool {
         $expectedRank = (int) ($segment['broadcastRank'] ?? 0);
-        $expectedDuration = $this->segmentDuration($segment);
+        $expectedDuration = $this->regularDraftDuration($segment, $emissionMinutes);
         $expectedStartsAt = $this->segmentDate(
             $segment,
             'startsAt'
@@ -1133,6 +1139,7 @@ final class ProgrammationAssignmentSynchronizer
     private function updateRegularDraftFromSegment(
         DiffusionDraft $draft,
         array $segment,
+        ?int $emissionMinutes,
         array $slotsById,
         ProgrammationRule $rule
     ): void {
@@ -1147,7 +1154,7 @@ final class ProgrammationAssignmentSynchronizer
             'startsAt'
         );
 
-        $duration = $this->segmentDuration($segment);
+        $duration = $this->regularDraftDuration($segment, $emissionMinutes);
 
         $draft
             ->setSlot($slot)
@@ -1221,6 +1228,21 @@ final class ProgrammationAssignmentSynchronizer
         }
 
         return new \DateTimeImmutable($value);
+    }
+
+    /**
+     * @param array<string, mixed> $segment
+     */
+    private function regularDraftDuration(array $segment, ?int $emissionMinutes): int
+    {
+        $reservedMinutes = $this->segmentDuration($segment);
+
+        // Conserver le comportement historique pour les fiches hors contraintes.
+        if ($emissionMinutes === null || $emissionMinutes < 1 || $emissionMinutes >= 240) {
+            return $reservedMinutes;
+        }
+
+        return RegularSlotOccupancy::durationMinutes($reservedMinutes, $emissionMinutes);
     }
 
     /**

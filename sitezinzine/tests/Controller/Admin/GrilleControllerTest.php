@@ -11,6 +11,7 @@ use App\Entity\GridSlotArbitration;
 use App\Entity\ProgrammationRule;
 use App\Entity\ProgrammationRuleSlot;
 use App\Entity\Diffusion;
+use App\Entity\DiffusionDraft;
 use App\Repository\CategoriesRepository;
 use App\Repository\DiffusionDraftRepository;
 use App\Repository\DiffusionRepository;
@@ -2629,6 +2630,15 @@ class GrilleControllerTest extends KernelTestCase
         );
     }
 
+    private function rescheduleManagerWithoutDrafts(): EntityManagerInterface
+    {
+        $manager = $this->createMock(EntityManagerInterface::class);
+        $manager->method('getRepository')->with(DiffusionDraft::class)
+            ->willReturn($this->createMock(DiffusionDraftRepository::class));
+
+        return $manager;
+    }
+
     public function testRescheduleWeekCreatesArbitration(): void
     {
         $rule = $this->createRule();
@@ -2650,9 +2660,7 @@ class GrilleControllerTest extends KernelTestCase
             GridSlotArbitrationRepository::class
         );
 
-        $entityManager = $this->createMock(
-            EntityManagerInterface::class
-        );
+        $entityManager = $this->rescheduleManagerWithoutDrafts();
 
         $slotRepository
             ->method('find')
@@ -2786,9 +2794,7 @@ class GrilleControllerTest extends KernelTestCase
             ->method('findOneActiveForOccurrence')
             ->willReturn(null);
 
-        $entityManager = $this->createMock(
-            EntityManagerInterface::class
-        );
+        $entityManager = $this->rescheduleManagerWithoutDrafts();
 
         $entityManager
             ->expects(self::exactly(2))
@@ -2891,9 +2897,7 @@ class GrilleControllerTest extends KernelTestCase
                 null
             );
 
-        $entityManager = $this->createMock(
-            EntityManagerInterface::class
-        );
+        $entityManager = $this->rescheduleManagerWithoutDrafts();
 
         $entityManager
             ->expects(self::exactly(2))
@@ -3115,9 +3119,7 @@ class GrilleControllerTest extends KernelTestCase
             GridSlotArbitrationRepository::class
         );
 
-        $entityManager = $this->createMock(
-            EntityManagerInterface::class
-        );
+        $entityManager = $this->rescheduleManagerWithoutDrafts();
 
         $slotRepository->method('find')->willReturn($slot);
 
@@ -3223,7 +3225,9 @@ class GrilleControllerTest extends KernelTestCase
         ?string $linkedTime,
         bool $accepted,
         ?string $expectedDestination = null,
+        ?int $occupation = null,
     ): void {
+        $assignedRebroadcast = null !== $occupation && 'move' === $strategy;
         $rule = $this->createRule(10);
         $primary = $this->createMock(ProgrammationRuleSlot::class);
         $primary->method('getId')->willReturn(123);
@@ -3234,9 +3238,11 @@ class GrilleControllerTest extends KernelTestCase
 
         $linked = $this->createMock(ProgrammationRuleSlot::class);
         $linked->method('getId')->willReturn(456);
-        $linked->method('getDayOfWeek')->willReturn(2);
+        $linked->method('getDayOfWeek')->willReturn($assignedRebroadcast ? 5 : 2);
+        $linked->method('getWeekOffset')->willReturn($assignedRebroadcast ? 1 : 0);
+        $linked->method('getRule')->willReturn($rule);
         $linked->method('getBroadcastRank')->willReturn(2);
-        $linked->method('getDurationMinutes')->willReturn(30);
+        $linked->method('getDurationMinutes')->willReturn($assignedRebroadcast ? 60 : 30);
         $linked->method('getStartTime')->willReturn(new \DateTimeImmutable($linkedTime ?? '20:00'));
 
         $slots = $this->createMock(ProgrammationRuleSlotRepository::class);
@@ -3244,7 +3250,8 @@ class GrilleControllerTest extends KernelTestCase
         $slots->method('findActiveByRule')->with($rule)->willReturn([$primary, $linked]);
 
         $originalDate = new \DateTimeImmutable($origin . ' Europe/Paris');
-        $linkedDate = new \DateTimeImmutable('2026-09-15 ' . ($linkedTime ?? '20:00') . ' Europe/Paris');
+        $linkedDay = $assignedRebroadcast ? '2026-09-25' : '2026-09-15';
+        $linkedDate = new \DateTimeImmutable($linkedDay . ' ' . ($linkedTime ?? '20:00') . ' Europe/Paris');
         $first = (new GridSlotArbitration())->setSlot($primary)->setOriginalStartsAt($originalDate)
             ->setArbitrationGroupKey('existing_primary');
         $second = (new GridSlotArbitration())->setSlot($linked)->setOriginalStartsAt($linkedDate)
@@ -3261,13 +3268,45 @@ class GrilleControllerTest extends KernelTestCase
             ['slotId' => 456, 'startsAt' => $linkedDate->format('Y-m-d H:i:s')],
         ]]);
         $manager = $this->createMock(EntityManagerInterface::class);
-        $manager->expects($accepted ? self::once() : self::never())->method('persist');
-        $manager->expects($accepted ? self::once() : self::never())->method('flush');
+        $drafts = $this->createMock(DiffusionDraftRepository::class);
+        $manager->method('getRepository')->with(DiffusionDraft::class)->willReturn($drafts);
+        if (null !== $occupation) {
+            $slot = $assignedRebroadcast ? $linked : $primary;
+            $start = $assignedRebroadcast ? $linkedDate : $originalDate;
+            $emission = $this->createEmission(duration: $assignedRebroadcast ? 80 : 42);
+            $emission->expects(self::never())->method('getDuree');
+            $draft = (new DiffusionDraft())->setSlot($slot)->setDraftType(DiffusionDraft::TYPE_REGULAR)
+                ->setNombreDiffusion($slot->getBroadcastRank())
+                ->setEmission($emission)
+                ->setSchedule($start, $occupation);
+            $draftBefore = clone $draft;
+            $drafts->expects(self::never())->method('findOneRegularBySlotAndHoraire');
+            $drafts->expects(self::once())->method('findRegularDraftsBySlotAndStartsAtPairs')->willReturnCallback(
+                static function (array $pairs) use ($slot, $start, $draft): array {
+                    foreach ($pairs as $pair) {
+                        if ($pair['slotId'] === $slot->getId() && $pair['startsAt'] == $start) {
+                            return [$draft];
+                        }
+                    }
+
+                    return [];
+                }
+            );
+        }
+        // Vérifier le contrat HTTP avant de comparer les écritures.
+        $persisted = [];
+        $flushes = 0;
+        $manager->method('persist')->willReturnCallback(static function ($entity) use (&$persisted): void {
+            $persisted[] = $entity;
+        });
+        $manager->method('flush')->willReturnCallback(static function () use (&$flushes): void {
+            ++$flushes;
+        });
         $request = Request::create('/admin/grille/reschedule-' . $action, 'POST', [
             'slotId' => 123,
             'startsAt' => $origin . ' Europe/Paris',
             'direction' => 'next',
-            'newDate' => '2026-09-15',
+            'newDate' => null === $occupation ? '2026-09-15' : '2026-09-18',
             'newTime' => $targetTime,
             'rebroadcastStrategy' => $strategy,
             'rebroadcastTargets' => json_encode([
@@ -3284,17 +3323,32 @@ class GrilleControllerTest extends KernelTestCase
             date_default_timezone_set($previousTimezone);
         }
 
+        self::assertSame($accepted ? 200 : 422, $response->getStatusCode(), $response->getContent());
+        self::assertSame($accepted ? [$first] : [], $persisted);
+        self::assertSame($accepted ? 1 : 0, $flushes);
+        if (null !== $occupation) {
+            self::assertEquals($draftBefore, $draft);
+            self::assertSame(60, $slot->getDurationMinutes());
+            self::assertSame($occupation, $draft->getDurationMinutes());
+        }
         if ($accepted) {
-            self::assertSame(200, $response->getStatusCode());
             self::assertTrue($this->json($response)['success']);
             self::assertSame($expectedDestination, $first->getRescheduledStartsAt()?->format('Y-m-d H:i:s P'));
+            if (null !== $occupation) {
+                self::assertEquals($originalDate, $first->getOriginalStartsAt());
+                self::assertEquals($originalDate->modify('+60 minutes'), $first->getOriginalEndsAt());
+                self::assertSame('2026-09-18 01:15', $first->getRescheduledEndsAt()?->format('Y-m-d H:i'));
+                // Le draft reste indexé à l'origine. Seule sa projection prend le départ arbitré.
+                $effectiveStart = $first->getRescheduledStartsAt();
+                self::assertSame('2026-09-18 01:00', $effectiveStart
+                    ->modify(sprintf('+%d minutes', $draft->getDurationMinutes()))->format('Y-m-d H:i'));
+            }
 
             return;
         }
 
         self::assertEquals($firstBefore, $first);
         self::assertEquals($secondBefore, $second);
-        self::assertSame(422, $response->getStatusCode());
         self::assertSame([
             'success' => false,
             'error' => 'Cette programmation empiète sur la plage sans programmation de 01:00 à 06:30.',
@@ -3304,6 +3358,12 @@ class GrilleControllerTest extends KernelTestCase
     public static function nocturnalRescheduleCases(): iterable
     {
         $origin = '2026-09-15 12:00:00';
+        yield 'N1 rediffusion longue en semaine suivante' => [
+            'week', 'move', $origin, 60, '', '00:00', false, null, 90,
+        ];
+        yield 'N2 occupation courte finissant à 1 heure' => [
+            'custom', 'keep', $origin, 60, '00:15', null, true, '2026-09-18 00:15:00 +02:00', 45,
+        ];
         yield 'destination principale nocturne, keep' => ['custom', 'keep', $origin, 15, '03:00', null, false];
         yield 'aucune annulation liée, cancel' => ['custom', 'cancel', $origin, 15, '03:00', null, false];
         yield 'propagation de 20 heures à 4 heures, move' => ['custom', 'move', $origin, 15, '20:00', '20:00', false];
@@ -3361,9 +3421,7 @@ class GrilleControllerTest extends KernelTestCase
             ->method('findOneActiveForOccurrence')
             ->willReturn(null);
 
-        $entityManager = $this->createMock(
-            EntityManagerInterface::class
-        );
+        $entityManager = $this->rescheduleManagerWithoutDrafts();
 
         $entityManager
             ->expects(self::exactly(2))
@@ -3461,9 +3519,7 @@ class GrilleControllerTest extends KernelTestCase
             ->method('findOneActiveForOccurrence')
             ->willReturn(null);
 
-        $entityManager = $this->createMock(
-            EntityManagerInterface::class
-        );
+        $entityManager = $this->rescheduleManagerWithoutDrafts();
 
         $entityManager
             ->expects(self::exactly(2))
@@ -3553,9 +3609,7 @@ class GrilleControllerTest extends KernelTestCase
             ->method('findOneActiveForOccurrence')
             ->willReturn(null);
 
-        $entityManager = $this->createMock(
-            EntityManagerInterface::class
-        );
+        $entityManager = $this->rescheduleManagerWithoutDrafts();
 
         $entityManager
             ->expects(self::exactly(2))

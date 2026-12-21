@@ -13,7 +13,9 @@ use App\Entity\Evenement;
 use Symfony\Component\Routing\Requirement\Requirement;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use App\Service\PublicScheduleBuilder;
-use App\Service\RadioWeek;
+use App\Service\PublicProgrammePeriod;
+use App\Repository\DiffusionRepository;
+use Symfony\Component\HttpFoundation\Request;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -81,13 +83,38 @@ class HomeController extends AbstractController
     public function programme(
         PublicScheduleBuilder $publicScheduleBuilder,
         ClockInterface $clock,
+        Request $request,
+        DiffusionRepository $diffusions,
     ): Response {
-        $startOfWeek = RadioWeek::start($clock->now()->setTimezone(new \DateTimeZone('Europe/Paris')));
+        $current = PublicProgrammePeriod::containing($clock->now());
+        $paris = $current->start->getTimezone();
+        $earliest = $diffusions->earliestPublishedCivilTime();
+        $first = null === $earliest ? null : PublicProgrammePeriod::containing(
+            new \DateTimeImmutable($earliest, $paris)
+        );
 
-        $programme = $publicScheduleBuilder->build($startOfWeek);
+        $selected = $current;
+        if ($request->query->has('date')) {
+            $value = $request->query->all()['date'];
+            if (!is_string($value) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $value)) {
+                return $this->redirectToRoute('programme');
+            }
+
+            $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value, $paris);
+            if (false === $date || $date->format('Y-m-d') !== $value) {
+                return $this->redirectToRoute('programme');
+            }
+
+            $selected = PublicProgrammePeriod::containing($date);
+            if (!$selected->isAccessible($first, $current)) {
+                return $this->redirectToRoute('programme');
+            }
+        }
 
         return $this->render('home/programme.html.twig', [
-            'programme' => $programme,
+            'programme' => $publicScheduleBuilder->buildPeriod($selected->start, $current->start),
+            'minDate' => min($first?->start ?? $current->start, $current->start)->format('Y-m-d'),
+            'currentMonday' => $current->start->format('Y-m-d'),
         ]);
     }
 

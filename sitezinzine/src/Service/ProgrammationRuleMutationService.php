@@ -557,6 +557,7 @@ final class ProgrammationRuleMutationService implements ProgrammationRuleMutatio
                 $this->indexRegularDraftsByRank(
                     $groupDrafts
                 );
+            $emissionMinutes = $firstDraft->getEmission()?->getDuree();
 
             /*
              * On compare chaque Draft régulier existant à la structure
@@ -601,7 +602,8 @@ final class ProgrammationRuleMutationService implements ProgrammationRuleMutatio
                 if (
                     !$this->regularDraftNeedsUpdate(
                         $regularDraft,
-                        $segment
+                        $segment,
+                        $emissionMinutes
                     )
                 ) {
                     continue;
@@ -981,7 +983,8 @@ final class ProgrammationRuleMutationService implements ProgrammationRuleMutatio
      */
     private function regularDraftNeedsUpdate(
         DiffusionDraft $draft,
-        array $segment
+        array $segment,
+        ?int $emissionMinutes
     ): bool {
         $expectedSlotId = (int) (
             $segment['slotId'] ?? 0
@@ -994,6 +997,11 @@ final class ProgrammationRuleMutationService implements ProgrammationRuleMutatio
         $expectedDuration = $this->segmentDuration(
             $segment
         );
+
+        // Conserver la réservation pour les fiches hors contraintes, comme lors de la synchronisation.
+        if ($emissionMinutes !== null && $emissionMinutes > 0 && $emissionMinutes < 240) {
+            $expectedDuration = RegularSlotOccupancy::durationMinutes($expectedDuration, $emissionMinutes);
+        }
 
         $expectedStartsAt = $this->segmentDate(
             $segment,

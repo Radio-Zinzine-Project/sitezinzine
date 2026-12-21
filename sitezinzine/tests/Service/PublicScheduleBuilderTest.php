@@ -58,12 +58,12 @@ final class PublicScheduleBuilderTest extends TestCase
             ->with(
                 self::callback(
                     static fn(\DateTimeImmutable $date): bool =>
-                        $date->format('Y-m-d H:i:s')
+                    $date->format('Y-m-d H:i:s')
                         === '2026-09-08 00:00:00'
                 ),
                 self::callback(
                     static fn(\DateTimeImmutable $date): bool =>
-                        $date->format('Y-m-d H:i:s')
+                    $date->format('Y-m-d H:i:s')
                         === '2026-09-15 00:00:00'
                 )
             )
@@ -524,7 +524,7 @@ final class PublicScheduleBuilderTest extends TestCase
             ],
             array_map(
                 static fn(array $item): string =>
-                    $item['startsAt']->format('H:i'),
+                $item['startsAt']->format('H:i'),
                 $items
             )
         );
@@ -575,9 +575,12 @@ final class PublicScheduleBuilderTest extends TestCase
 
         self::assertSame([
             ['diffusion', true, $diffusion->getId(), '09:45:00', '10:30:00'],
-        ], array_map(static fn (array $item): array => [
-            $item['type'], $item['isRegular'], $item['diffusion']?->getId(),
-            $item['startsAt']->format('H:i:s'), $item['endsAt']->format('H:i:s'),
+        ], array_map(static fn(array $item): array => [
+            $item['type'],
+            $item['isRegular'],
+            $item['diffusion']?->getId(),
+            $item['startsAt']->format('H:i:s'),
+            $item['endsAt']->format('H:i:s'),
         ], $items));
         self::assertSame($diffusion->getEmission(), $items[0]['emission']);
     }
@@ -591,7 +594,9 @@ final class PublicScheduleBuilderTest extends TestCase
         $published->setNombreDiffusion(2);
         $segments = $this->emptyWeek();
         $segments[0][] = $this->createRegularSegment(
-            '2026-09-08 10:00:00', '2026-09-08 10:30:00', new Categories()
+            '2026-09-08 10:00:00',
+            '2026-09-08 10:30:00',
+            new Categories()
         ) + ['slotId' => 31];
         $builder = $this->scheduleWithPublishedFixtures($segments, [$published], [$draft]);
 
@@ -627,8 +632,8 @@ final class PublicScheduleBuilderTest extends TestCase
         $builder = $this->scheduleWithPublishedFixtures($segments, [$published], [$draft], [$arbitration]);
 
         $items = $builder->build(new \DateTimeImmutable('2026-09-08 Europe/Paris'))['days'][0]['items'];
-        $diffusions = array_values(array_filter($items, static fn (array $item): bool => $item['type'] === 'diffusion'));
-        $fallbacks = array_values(array_filter($items, static fn (array $item): bool => $item['type'] === 'empty_regular'));
+        $diffusions = array_values(array_filter($items, static fn(array $item): bool => $item['type'] === 'diffusion'));
+        $fallbacks = array_values(array_filter($items, static fn(array $item): bool => $item['type'] === 'empty_regular'));
 
         self::assertCount(3, $items);
         self::assertCount(1, $diffusions);
@@ -637,7 +642,7 @@ final class PublicScheduleBuilderTest extends TestCase
         self::assertCount(2, $fallbacks);
         self::assertSame([null, null], array_column($fallbacks, 'diffusion'));
         self::assertSame(['10:00', '10:00'], array_map(
-            static fn (array $item): string => $item['startsAt']->format('H:i'),
+            static fn(array $item): string => $item['startsAt']->format('H:i'),
             $fallbacks,
         ));
     }
@@ -655,7 +660,8 @@ final class PublicScheduleBuilderTest extends TestCase
             'activeTitle' => $diffusion->getEmission()->getTitre(),
         ], [
             'currentTypes' => array_column(array_filter(
-                $day['items'], static fn (array $item): bool => $item['isCurrent'],
+                $day['items'],
+                static fn(array $item): bool => $item['isCurrent'],
             ), 'type'),
             'activeTitle' => $day['items'][$day['activeIndex']]['emission']?->getTitre(),
         ]);
@@ -669,7 +675,7 @@ final class PublicScheduleBuilderTest extends TestCase
         $week = $builder->build(new \DateTimeImmutable('2026-09-08 Europe/Paris'));
 
         self::assertEqualsCanonicalizing([101, 102], array_map(
-            static fn (array $item): ?int => $item['diffusion']?->getId(),
+            static fn(array $item): ?int => $item['diffusion']?->getId(),
             $week['days'][0]['items'],
         ));
         self::assertSame([false, false], array_column($week['days'][0]['items'], 'isRegular'));
@@ -706,7 +712,7 @@ final class PublicScheduleBuilderTest extends TestCase
         $builder = $this->scheduleWithPublishedFixtures($segments, [$published], [$draft], [$arbitration]);
         $items = $builder->build(new \DateTimeImmutable('2026-09-08 Europe/Paris'))['days'][0]['items'];
         self::assertCount(2, $items);
-        self::assertSame(['10:00', '10:00'], array_map(static fn (array $item): string => $item['startsAt']->format('H:i'), $items));
+        self::assertSame(['10:00', '10:00'], array_map(static fn(array $item): string => $item['startsAt']->format('H:i'), $items));
         $byType = array_column($items, null, 'type');
         self::assertSame($published, $byType['diffusion']['diffusion']);
         self::assertTrue($byType['diffusion']['isRegular']);
@@ -717,6 +723,406 @@ final class PublicScheduleBuilderTest extends TestCase
     {
         yield 'projected time' => ['10:00'];
         yield 'original time' => ['12:00'];
+    }
+
+    public function testCurrentPublicPeriodKeepsBothMondaysAndOnlyPublishedAssignments(): void
+    {
+        $monday = new \DateTimeImmutable('2026-12-14 Europe/Paris');
+        $before = $week = $this->emptyWeek();
+        $category = (new Categories())->setTitre('Concert');
+        $before[5][] = $this->createRegularSegment('2026-12-13 09:00:00', '2026-12-13 10:00:00', $category);
+        $before[6][] = $this->createRegularSegment('2026-12-14 08:00:00', '2026-12-14 09:00:00', $category);
+        $week[3][] = $this->createRegularSegment('2026-12-18 12:30:00', '2026-12-18 13:30:00', $category) + ['slotId' => 31];
+        $week[6][] = $this->createRegularSegment('2026-12-21 09:00:00', '2026-12-21 10:00:00', $category);
+        $slot = new ProgrammationRuleSlot();
+        (new \ReflectionProperty($slot, 'id'))->setValue($slot, 31);
+        $regular = $this->utcHydratedDiffusion(101, '2026-12-18 12:30', 30);
+        $manual = $this->utcHydratedDiffusion(102, '2026-12-18 14:00', 30);
+        $manual->getEmission()->setTitre('Concert retiré')->setCategorie($category)->softDelete();
+        $pending = (new DiffusionDraft())->setEmission((new Emission())->setTitre('Brouillon'))
+            ->setSchedule(new \DateTimeImmutable('2026-12-14 08:00 UTC'), 60);
+        $shared = $this->utcHydratedDiffusion(105, '2026-12-14 12:00', 30);
+        $builder = $this->publicWeeks($before, $week, [
+            $this->utcHydratedDiffusion(100, '2026-12-13 09:00', 30),
+            $shared,
+            $regular,
+            $manual,
+            $this->utcHydratedDiffusion(103, '2026-12-22 00:00', 30),
+        ], [$this->publishedDraft($slot, $regular), $pending]);
+
+        $days = $builder->buildPeriod($monday, $monday)['days'];
+        self::assertSame([
+            '2026-12-14',
+            '2026-12-15',
+            '2026-12-16',
+            '2026-12-17',
+            '2026-12-18',
+            '2026-12-19',
+            '2026-12-20',
+            '2026-12-21'
+        ], array_column($days, 'key'));
+        self::assertSame([2, 0, 0, 0, 2, 0, 0, 1], array_map('count', array_column($days, 'items')));
+        $items = array_merge(...array_column($days, 'items'));
+        self::assertSame([null, $shared, $regular, $manual, null], array_column($items, 'diffusion'));
+        self::assertSame([null, $shared->getEmission(), $regular->getEmission(), $manual->getEmission(), null], array_column($items, 'emission'));
+        self::assertSame([true, false, true, false, true], array_column($items, 'isRegular'));
+        self::assertSame(
+            ['08:00 Europe/Paris', '12:00 Europe/Paris', '12:30 Europe/Paris', '14:00 Europe/Paris', '09:00 Europe/Paris'],
+            array_map(static fn($item) => $item['startsAt']->format('H:i e'), $items)
+        );
+        self::assertSame('Concert retiré', $items[3]['emission']->getTitre());
+        self::assertSame($category, $items[3]['category']);
+        self::assertTrue($items[3]['emission']->isDeleted());
+
+        $previous = $builder->buildPeriod($monday->modify('-7 days'), $monday)['days'];
+        self::assertSame($days[0]['key'], $previous[7]['key']);
+        self::assertSame([$shared], array_column($previous[7]['items'], 'diffusion'));
+    }
+
+    public function testCrossWeekMoveKeepsOnlyThePublishedDestination(): void
+    {
+        $monday = new \DateTimeImmutable('2026-12-14 Europe/Paris');
+        $origin = $monday->setTime(12, 0);
+        $destination = $monday->modify('+1 day')->setTime(10, 0);
+        $slot = new ProgrammationRuleSlot();
+        (new \ReflectionProperty($slot, 'id'))->setValue($slot, 31);
+        $before = $this->emptyWeek();
+        $before[6][] = $this->createRegularSegment('2026-12-14 12:00:00', '2026-12-14 12:30:00', new Categories()) + ['slotId' => 31];
+        $move = (new GridSlotArbitration())->setSlot($slot)
+            ->setOriginalStartsAt($origin)->setOriginalEndsAt($origin->modify('+30 minutes'))
+            ->setRescheduledStartsAt($destination)->setRescheduledEndsAt($destination->modify('+30 minutes'))
+            ->setAction(GridSlotArbitration::ACTION_RESCHEDULE_CUSTOM);
+        $move->markResolved();
+        $published = $this->utcHydratedDiffusion(104, '2026-12-15 10:00', 30);
+        $draft = $this->publishedDraft($slot, $published)->setSchedule($origin, 30);
+        $builder = $this->publicWeeks($before, $this->emptyWeek(), [$published], [$draft], [$move]);
+
+        $days = $builder->buildPeriod($monday, $monday)['days'];
+        self::assertSame([0, 1, 0, 0, 0, 0, 0, 0], array_map('count', array_column($days, 'items')));
+        $item = $days[1]['items'][0];
+        self::assertSame($published, $item['diffusion']);
+        self::assertTrue($item['isRegular']);
+        self::assertEquals($destination, $item['startsAt']);
+        self::assertEquals($origin, $draft->getHoraireDiffusion());
+    }
+
+    public function testArchivesKeepPublishedRowsAndEmptyWeeksWithoutProjectionOrDrafts(): void
+    {
+        $current = new \DateTimeImmutable('2026-12-14 Europe/Paris');
+        $archive = $current->modify('-7 days');
+        $legacy = $this->utcHydratedDiffusion(110, '2026-12-07 00:00', 30)
+            ->setDurationMinutes(null)->setEndsAt(null);
+        $category = (new Categories())->setTitre('Archives');
+        $legacy->getEmission()->setTitre('Ancienne émission')->setCategorie($category)->softDelete();
+        $original = $legacy->getHoraireDiffusion();
+        $modern = $this->utcHydratedDiffusion(111, '2026-12-07 00:00', 45)->setAssignmentGroupKey('manual_111');
+        $shared = $this->utcHydratedDiffusion(112, '2026-12-14 12:00', 30);
+        $this->programmationGridBuilder->expects(self::never())->method('buildForWeek');
+        $this->projectionService->expects(self::never())->method('applyForWeek');
+        $drafts = $this->createMock(DiffusionDraftRepository::class);
+        $drafts->expects(self::never())->method('findByPublishedDiffusionIds');
+        $this->diffusionRepository->expects(self::exactly(2))->method('findPublishedByWeek')
+            ->willReturnCallback(static function ($start, $end) use ($archive, $legacy, $modern, $shared): array {
+                self::assertEquals($start->modify('+8 days'), $end);
+                return $start == $archive ? [$legacy, $modern, $shared] : [];
+            });
+        $builder = new PublicScheduleBuilder($this->diffusionRepository, $this->programmationGridBuilder, $this->projectionService, $drafts);
+        $days = $builder->buildPeriod($archive, $current)['days'];
+        self::assertSame([2, 0, 0, 0, 0, 0, 0, 1], array_map('count', array_column($days, 'items')));
+        $byId = [];
+        foreach ($days[0]['items'] as $item) {
+            $byId[$item['diffusion']->getId()] = $item;
+        }
+        self::assertSame($modern, $byId[111]['diffusion']);
+        self::assertSame('2026-12-07 00:45 Europe/Paris', $byId[111]['endsAt']->format('Y-m-d H:i e'));
+        self::assertSame('2026-12-07 00:00 Europe/Paris', $byId[110]['startsAt']->format('Y-m-d H:i e'));
+        self::assertSame('Ancienne émission', $byId[110]['emission']->getTitre());
+        self::assertTrue($byId[110]['emission']->isDeleted());
+        self::assertSame($category, $byId[110]['category']);
+        self::assertSame($legacy, $byId[110]['diffusion']);
+        self::assertNull($legacy->getAssignmentGroupKey());
+        self::assertNull($legacy->getDurationMinutes());
+        self::assertNull($legacy->getEndsAt());
+        self::assertArrayHasKey('endsAt', $byId[110]);
+        self::assertNull($byId[110]['endsAt']);
+        self::assertSame($original, $legacy->getHoraireDiffusion());
+        self::assertSame('2026-12-07 00:00 UTC', $original->format('Y-m-d H:i e'));
+        self::assertSame('2026-12-14', $days[7]['key']);
+        self::assertSame($shared, $days[7]['items'][0]['diffusion']);
+
+        $empty = $builder->buildPeriod($archive->modify('-14 days'), $current)['days'];
+        self::assertSame('2026-11-23', $empty[0]['key']);
+        self::assertSame('2026-11-30', $empty[7]['key']);
+        self::assertSame(array_fill(0, 8, []), array_column($empty, 'items'));
+    }
+
+    public function testPeriodSearchesOnceForDistinctDisplayedGroupsAcrossBothRadioWeeks(): void
+    {
+        $monday = new \DateTimeImmutable('2026-12-14 Europe/Paris');
+        $this->expectRebroadcastSearch(['a', 'b'], []);
+        $builder = $this->publicWeeks($this->emptyWeek(), $this->emptyWeek(), [
+            $this->groupedDiffusion(190, '2026-12-13 12:00', 'outside', 41),
+            $this->groupedDiffusion(191, '2026-12-14 08:00', 'a', 41),
+            $this->groupedDiffusion(192, '2026-12-15 09:00', 'a', 41),
+            $this->groupedDiffusion(193, '2026-12-21 10:00', 'b', 41),
+            $this->groupedDiffusion(194, '2026-12-21 11:00', '   ', 41),
+        ], []);
+
+        $days = $builder->buildPeriod($monday, $monday)['days'];
+        self::assertSame([1, 1, 0, 0, 0, 0, 0, 2], array_map('count', array_column($days, 'items')));
+    }
+
+    public function testCurrentPeriodDeduplicatesRebroadcastTimesAndKeepsDistinctPublications(): void
+    {
+        $monday = new \DateTimeImmutable('2026-12-14 Europe/Paris');
+        $first = $this->groupedDiffusion(201, '2026-12-14 08:00', 'concert', 41);
+        $second = $this->groupedDiffusion(202, '2026-12-15 00:00', 'concert', 41);
+        $duplicateTime = $this->groupedDiffusion(203, '2026-12-15 00:00', 'concert', 41);
+        $deleted = $this->groupedDiffusion(204, '2026-12-21 23:30', ' special ', 42);
+        $deleted->getEmission()->softDelete();
+        $nextYear = $this->groupedDiffusion(205, '2027-01-01 00:00', ' special ', 42);
+        $nextYear->setEmission($deleted->getEmission());
+        $this->expectRebroadcastSearch(['concert', ' special '], [
+            $nextYear,
+            $duplicateTime,
+            $first,
+            $second,
+            $deleted,
+            $this->groupedDiffusion(206, '2027-01-02 00:00', 'special', 42),
+        ]);
+        $week = $this->emptyWeek();
+        $week[6][] = $this->createRegularSegment('2026-12-21 08:00:00', '2026-12-21 09:00:00', new Categories());
+        $builder = $this->publicWeeks($this->emptyWeek(), $week, [
+            $first,
+            $second,
+            $duplicateTime,
+            $deleted,
+        ], []);
+
+        $days = $builder->buildPeriod($monday, $monday)['days'];
+        $items = array_merge(...array_column($days, 'items'));
+        self::assertSame([$first, $second, $duplicateTime, null, $deleted], array_column($items, 'diffusion'));
+        self::assertSame([202, 203], [$second->getId(), $duplicateTime->getId()]);
+        self::assertSame('2026-12-15 00:00 UTC', $second->getHoraireDiffusion()->format('Y-m-d H:i e'));
+        self::assertSame([], $items[3]['rebroadcasts'] ?? []);
+        self::assertSame([
+            ['2026-12-15 00:00:00 Europe/Paris'],
+            [],
+            [],
+            [],
+            ['2027-01-01 00:00:00 Europe/Paris'],
+        ], array_map([$this, 'rebroadcastTimes'], $items));
+    }
+
+    public function testArchiveSelectsLaterPublishedTimesByExactGroupAndEmissionRegardlessOfRank(): void
+    {
+        $archive = new \DateTimeImmutable('2020-07-06 Europe/Paris');
+        $current = new \DateTimeImmutable('2026-12-14 Europe/Paris');
+        $source = $this->groupedDiffusion(211, '2020-07-06 09:00', 'radio', 51)->setNombreDiffusion(9);
+        $middle = $this->groupedDiffusion(212, '2020-07-06 09:00:01', 'radio', 51)->setNombreDiffusion(0);
+        $later = $this->groupedDiffusion(213, '2020-07-21 00:00', 'radio', 51)->setNombreDiffusion(2);
+        $this->expectRebroadcastSearch(['radio'], [
+            $later,
+            $this->groupedDiffusion(214, '2020-07-05 13:00', 'radio', 51),
+            $this->groupedDiffusion(215, '2020-07-21 01:00', 'radio', 51)->markAsUnpublished(),
+            $this->groupedDiffusion(216, '2020-07-21 02:00', 'other', 51),
+            $this->groupedDiffusion(217, '2020-07-21 03:00', 'radio', 52),
+            $this->groupedDiffusion(218, '2020-07-21 04:00', 'RADIO', 51),
+            $this->groupedDiffusion(219, '2020-07-21 05:00', 'rádio', 51),
+            $middle,
+            $source,
+        ]);
+        $this->diffusionRepository->expects(self::once())->method('findPublishedByWeek')
+            ->with($archive, $archive->modify('+8 days'))->willReturn([$source, $middle]);
+        $days = $this->builder->buildPeriod($archive, $current)['days'];
+        self::assertNull($source->getEmission()->getTheme());
+        self::assertSame([$source, $middle], array_column(array_merge(...array_column($days, 'items')), 'diffusion'));
+        self::assertSame([
+            ['2020-07-06 09:00:01 Europe/Paris', '2020-07-21 00:00:00 Europe/Paris'],
+            ['2020-07-21 00:00:00 Europe/Paris'],
+        ], array_map([$this, 'rebroadcastTimes'], $days[0]['items']));
+    }
+
+    public function testPeriodWithoutUsableGroupsSkipsRebroadcastSearch(): void
+    {
+        $monday = new \DateTimeImmutable('2026-12-14 Europe/Paris');
+        $this->expectRebroadcastSearch([], []);
+        $rows = [
+            $this->groupedDiffusion(221, '2026-12-14 08:00', null, 61),
+            $this->groupedDiffusion(222, '2026-12-14 09:00', '', 61),
+            $this->groupedDiffusion(223, '2026-12-14 10:00', '   ', 61),
+        ];
+        $outside = $this->groupedDiffusion(220, '2026-12-13 12:00', 'outside', 61);
+        $builder = $this->publicWeeks($this->emptyWeek(), $this->emptyWeek(), [$outside, ...$rows], []);
+        // The weekly contract used by the home page must not trigger the period search.
+        $weekly = $builder->build($monday->modify('-6 days'));
+        self::assertSame($outside, $weekly['days'][5]['items'][0]['diffusion']);
+        self::assertArrayNotHasKey('rebroadcasts', $weekly['days'][5]['items'][0]);
+        $items = $builder->buildPeriod($monday, $monday)['days'][0]['items'];
+        self::assertSame($rows, array_column($items, 'diffusion'));
+        self::assertSame([[], [], []], array_map([$this, 'rebroadcastTimes'], $items));
+    }
+
+    private function groupedDiffusion(int $id, string $time, ?string $group, int $emissionId): Diffusion
+    {
+        $row = $this->utcHydratedDiffusion($id, $time, 30)->setAssignmentGroupKey($group);
+        (new \ReflectionProperty(Emission::class, 'id'))->setValue($row->getEmission(), $emissionId);
+
+        return $row;
+    }
+
+    private function rebroadcastTimes(array $item): array
+    {
+        return array_map(static fn(\DateTimeImmutable $time) => $time->format('Y-m-d H:i:s e'), $item['rebroadcasts'] ?? []);
+    }
+
+    /** @param Diffusion[] $candidates */
+    private function expectRebroadcastSearch(array $keys, array $candidates): void
+    {
+        $search = 'findRebroadcastCandidatesByGroupKeys';
+        $individual = ['findByAssignmentGroupKey', 'findPublishedByAssignmentGroupKey', 'findLatestByEmission', 'findAllByEmission'];
+        $mock = $this->getMockBuilder(DiffusionRepository::class)->disableOriginalConstructor()
+            ->onlyMethods(['findPublishedByWeek', 'findForPoolByGroupKeys', ...$individual]);
+        // Declare the planned read on the test double only until the repository implements it.
+        if (method_exists(DiffusionRepository::class, $search)) {
+            $mock->onlyMethods([$search]);
+        } else {
+            $mock->addMethods([$search]);
+        }
+        $this->diffusionRepository = $mock->getMock();
+        foreach ([...$individual, 'findForPoolByGroupKeys'] as $method) {
+            $this->diffusionRepository->expects(self::never())->method($method);
+        }
+        $this->diffusionRepository->expects($keys ? self::once() : self::never())->method($search)
+            ->with(self::callback(static function (array $actual) use ($keys): bool {
+                sort($keys, SORT_STRING);
+                sort($actual, SORT_STRING);
+                self::assertSame($keys, $actual);
+
+                return true;
+            }))->willReturn($candidates);
+        $this->builder = new PublicScheduleBuilder(
+            $this->diffusionRepository,
+            $this->programmationGridBuilder,
+            $this->projectionService,
+            $this->createMock(DiffusionDraftRepository::class)
+        );
+    }
+
+    private function publicWeeks(array $before, array $week, array $rows, array $drafts, array $moves = []): PublicScheduleBuilder
+    {
+        $this->programmationGridBuilder->method('buildForWeek')->willReturnCallback(
+            static fn($start) => ['2026-12-08' => $before, '2026-12-15' => $week][$start->format('Y-m-d')]
+        );
+        $this->diffusionRepository->method('findPublishedByWeek')->willReturnCallback(
+            static fn($start, $end) => array_values(array_filter($rows, static function (Diffusion $row) use ($start, $end): bool {
+                $civil = $row->getHoraireDiffusion()->format('Y-m-d H:i:s');
+                return $start->format('Y-m-d H:i:s') <= $civil && $civil < $end->format('Y-m-d H:i:s');
+            }))
+        );
+        $arbitrations = $this->createMock(GridSlotArbitrationRepository::class);
+        $arbitrations->method('findRelevantForWeek')->willReturn($moves);
+        $links = $this->createMock(DiffusionDraftRepository::class);
+        $links->method('findByPublishedDiffusionIds')->willReturnCallback(
+            static fn(array $ids) =>
+            array_values(array_filter($drafts, static fn($draft) => in_array($draft->getPublishedDiffusion()?->getId(), $ids, true)))
+        );
+        return new PublicScheduleBuilder(
+            $this->diffusionRepository,
+            $this->programmationGridBuilder,
+            new GridOccurrenceProjectionService($arbitrations),
+            $links
+        );
+    }
+
+    public static function civilFridays(): iterable
+    {
+        yield 'winter' => ['2026-12-18'];
+        yield 'summer' => ['2026-07-17'];
+    }
+
+    /** @dataProvider civilFridays */
+    public function testPublishedCivilTimesAndGenericSlotsShareParisChronology(string $date): void
+    {
+        $friday = new \DateTimeImmutable("$date 00:00 Europe/Paris");
+        $segments = $this->emptyWeek();
+        $infos = (new Categories())->setTitre("Infos d'Aix");
+        $jazz = (new Categories())->setTitre('Bulle de Jazz');
+        $segments[3][] = $this->createRegularSegment("$date 00:00:00", "$date 01:00:00", $infos);
+        $segments[3][] = $this->createRegularSegment("$date 12:30:00", "$date 13:30:00", new Categories()) + ['slotId' => 31];
+        $segments[3][] = $this->createRegularSegment("$date 15:00:00", "$date 16:30:00", $jazz);
+
+        $regular = $this->utcHydratedDiffusion(1867539, "$date 12:30", 60);
+        $manual = $this->utcHydratedDiffusion(1867540, "$date 14:00", 30);
+        $slot = new ProgrammationRuleSlot();
+        (new \ReflectionProperty($slot, 'id'))->setValue($slot, 31);
+        $drafts = [
+            $this->publishedDraft($slot, $regular)->setSchedule(new \DateTimeImmutable("$date 12:30 UTC"), 60),
+            (new DiffusionDraft())->setDraftType(DiffusionDraft::TYPE_MANUAL_SPECIAL)
+                ->setEmission($manual->getEmission())->setSchedule(new \DateTimeImmutable("$date 14:00 UTC"), 30)
+                ->markAsPublished($manual),
+        ];
+        $sources = [$regular->getHoraireDiffusion(), $regular->getEndsAt(), $manual->getHoraireDiffusion(), $manual->getEndsAt()];
+        $snapshot = array_map(static fn(\DateTime $time) => $time->format('c e U'), $sources);
+        $builder = $this->scheduleWithPublishedFixtures($segments, [$regular, $manual], $drafts);
+        $day = $builder->build($friday->modify('-3 days'))['days'][3];
+
+        self::assertSame($sources, [$regular->getHoraireDiffusion(), $regular->getEndsAt(), $manual->getHoraireDiffusion(), $manual->getEndsAt()]);
+        self::assertSame($snapshot, array_map(static fn(\DateTime $time) => $time->format('c e U'), $sources));
+        self::assertSame($date, $day['key']);
+        self::assertCount(4, $day['items']);
+        $actual = [];
+        foreach ($day['items'] as $item) {
+            $key = $item['diffusion']?->getId() ?? $item['category']->getTitre();
+            $actual[$key] = [
+                $item['isRegular'],
+                $item['startsAt']->format('c e U'),
+                $item['endsAt']->format('c e U'),
+                ($item['endsAt']->getTimestamp() - $item['startsAt']->getTimestamp()) / 60,
+            ];
+        }
+        $expected = [];
+        foreach (
+            [
+                ["Infos d'Aix", true, '00:00', '01:00', 60],
+                [1867539, true, '12:30', '13:30', 60],
+                [1867540, false, '14:00', '14:30', 30],
+                ['Bulle de Jazz', true, '15:00', '16:30', 90],
+            ] as [$key, $isRegular, $start, $end, $minutes]
+        ) {
+            $expected[$key] = [
+                $isRegular,
+                (new \DateTimeImmutable("$date $start Europe/Paris"))->format('c e U'),
+                (new \DateTimeImmutable("$date $end Europe/Paris"))->format('c e U'),
+                $minutes,
+            ];
+        }
+        self::assertSame($expected, $actual);
+    }
+
+    public function testPublishedMondayEndingAtMidnightStaysInRadioWeek(): void
+    {
+        $diffusion = $this->utcHydratedDiffusion(101, '2026-12-21 23:30', 30);
+        $builder = $this->scheduleWithPublishedFixtures($this->emptyWeek(), [$diffusion], []);
+        $monday = $builder->build(new \DateTimeImmutable('2026-12-15 00:00 Europe/Paris'))['days'][6];
+
+        self::assertSame('2026-12-21', $monday['key']);
+        self::assertCount(1, $monday['items']);
+        $item = $monday['items'][0];
+        self::assertSame($diffusion, $item['diffusion']);
+        self::assertSame('2026-12-21 23:30:00 Europe/Paris', $item['startsAt']->format('Y-m-d H:i:s e'));
+        self::assertSame('2026-12-22 00:00:00 Europe/Paris', $item['endsAt']->format('Y-m-d H:i:s e'));
+        self::assertSame(1800, $item['endsAt']->getTimestamp() - $item['startsAt']->getTimestamp());
+    }
+
+    private function utcHydratedDiffusion(int $id, string $civilTime, int $minutes): Diffusion
+    {
+        // MySQL DATETIME stores the civil clock fields which Doctrine reads in UTC in DEV.
+        $diffusion = (new Diffusion())->setEmission(new Emission())->setNombreDiffusion(1)
+            ->setSchedule(new \DateTime($civilTime, new \DateTimeZone('UTC')), $minutes)->markAsPublished();
+        (new \ReflectionProperty($diffusion, 'id'))->setValue($diffusion, $id);
+
+        return $diffusion;
     }
 
     /** @dataProvider fallbackTimezones */
@@ -825,7 +1231,9 @@ final class PublicScheduleBuilderTest extends TestCase
         $published->setHoraireDiffusion(new \DateTimeImmutable('2026-09-08 09:45:00 Europe/Paris'));
         $segments = $this->emptyWeek();
         $segments[0][] = $this->createRegularSegment(
-            '2026-09-08 10:00:00', '2026-09-08 10:30:00', new Categories()
+            '2026-09-08 10:00:00',
+            '2026-09-08 10:30:00',
+            new Categories()
         ) + ['slotId' => 31];
 
         return [$this->scheduleWithPublishedFixtures($segments, [$published], [$draft]), $published];
@@ -858,7 +1266,9 @@ final class PublicScheduleBuilderTest extends TestCase
         $arbitrationRepository->method('findRelevantForWeek')->willReturn($arbitrations);
         $draftRepository = $this->createMock(DiffusionDraftRepository::class);
         $draftRepository->method('findByPublishedDiffusionIds')->willReturnCallback(
-            static fn (array $ids): array => array_values(array_filter($drafts, static fn (DiffusionDraft $draft): bool =>
+            static fn(array $ids): array => array_values(array_filter(
+                $drafts,
+                static fn(DiffusionDraft $draft): bool =>
                 in_array($draft->getPublishedDiffusion()?->getId(), $ids, true)
             )),
         );

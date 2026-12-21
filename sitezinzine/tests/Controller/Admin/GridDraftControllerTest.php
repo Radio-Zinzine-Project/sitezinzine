@@ -14,6 +14,7 @@ use App\Entity\PendingRebroadcast;
 use App\Entity\ProgrammationRule;
 use App\Entity\ProgrammationRuleSlot;
 use App\Entity\GridSlotArbitration;
+use App\Service\GridAssignmentService;
 use App\repository\DiffusionDraftRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -4474,27 +4475,26 @@ class GridDraftControllerTest extends WebTestCase
     public function testCreateRegularRebroadcastCreatesManualRebroadcastAfterRegularRanks(): void
     {
         $admin = $this->createUser(['ROLE_ADMIN']);
-        $emission = $this->createEmission();
-
-        $groupKey = 'rule_123_origin_20261006_1000';
-
-        $firstRegular = $this->createDraft(
-            $emission,
-            DiffusionDraft::TYPE_REGULAR,
-            new \DateTimeImmutable('2026-10-06 10:00:00'),
-            60,
-            1,
-            $groupKey
-        );
-
-        $regularRebroadcast = $this->createDraft(
-            $emission,
-            DiffusionDraft::TYPE_REGULAR,
-            new \DateTimeImmutable('2026-10-07 10:00:00'),
-            60,
-            2,
-            $groupKey
-        );
+        $firstSlot = $this->createRegularSlotForArbitration()->setDurationMinutes(90);
+        $rule = $firstSlot->getRule();
+        $rule->setHasAdditionalRebroadcast(true);
+        $secondSlot = (new ProgrammationRuleSlot())
+            ->setDayOfWeek(3)
+            ->setStartTime(new \DateTimeImmutable('10:00:00'))
+            ->setDurationMinutes(90)
+            ->setBroadcastRank(2)
+            ->setWeekOffset(0)
+            ->setRecurrenceType(ProgrammationRuleSlot::RECURRENCE_WEEKLY)
+            ->setIsActive(true);
+        $rule->addSlot($secondSlot);
+        $emission = $this->createEmission()->setCategorie($rule->getCategory())->setDuree(52);
+        $origin = new \DateTimeImmutable('2026-10-06 10:00:00');
+        static::getContainer()->get(GridAssignmentService::class)->assign($firstSlot, $emission, $origin);
+        $groupKey = sprintf('rule_%d_origin_20261006_1000', $rule->getId());
+        $regular = $this->entityManager->getRepository(DiffusionDraft::class)->findByAssignmentGroupKey($groupKey);
+        $this->assertCount(2, $regular);
+        [$firstRegular, $regularRebroadcast] = $regular;
+        $this->assertSame(60, $firstRegular->getDurationMinutes());
 
         $firstRegularId = $firstRegular->getId();
         $regularRebroadcastId = $regularRebroadcast->getId();
@@ -4554,6 +4554,9 @@ class GridDraftControllerTest extends WebTestCase
         $this->assertCount(3, $groupDrafts);
 
         $punctualRebroadcast = $groupDrafts[2];
+        $this->assertSame(90, $firstRegularAfterRequest->getSlot()?->getDurationMinutes());
+        $this->assertSame(52, $punctualRebroadcast->getEmission()?->getDuree());
+        $this->assertSame(60, $punctualRebroadcast->getDurationMinutes());
 
         $this->assertSame(
             DiffusionDraft::TYPE_MANUAL_REBROADCAST,

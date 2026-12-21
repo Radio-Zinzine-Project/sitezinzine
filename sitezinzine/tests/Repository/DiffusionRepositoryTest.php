@@ -6,6 +6,7 @@ use App\Entity\Categories;
 use App\Entity\Diffusion;
 use App\Entity\Editeur;
 use App\Entity\Emission;
+use App\Entity\Theme;
 use App\Repository\DiffusionRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -14,6 +15,15 @@ class DiffusionRepositoryTest extends KernelTestCase
 {
     private EntityManagerInterface $em;
     private DiffusionRepository $repository;
+
+    private function usesOwnTransaction(): bool
+    {
+        return in_array($this->getName(false), [
+            'testEarliestPublishedCivilTimeIncludesSoftDeletedEmissions',
+            'testFindRebroadcastCandidatesByGroupKeys',
+            'testFindPublishedByWeekReturnsOnlyPublishedDiffusionsInChronologicalOrder',
+        ], true);
+    }
 
     protected function setUp(): void
     {
@@ -24,6 +34,10 @@ class DiffusionRepositoryTest extends KernelTestCase
         $this->em = $container->get(EntityManagerInterface::class);
         $this->repository = $container->get(DiffusionRepository::class);
 
+        if ($this->usesOwnTransaction()) {
+            return; // This test uses its own rolled-back transaction, without table-wide deletes.
+        }
+
         $this->em
             ->createQuery('DELETE FROM App\Entity\Diffusion d')
             ->execute();
@@ -31,6 +45,38 @@ class DiffusionRepositoryTest extends KernelTestCase
         $this->em
             ->createQuery('DELETE FROM App\Entity\Emission e')
             ->execute();
+    }
+
+    public function testEarliestPublishedCivilTimeIncludesSoftDeletedEmissions(): void
+    {
+        $connection = $this->em->getConnection();
+        self::assertSame('symfony_test', $connection->fetchOne('SELECT DATABASE()'));
+        $connection->beginTransaction();
+        try {
+            $existing = $connection->fetchOne("SELECT MIN(horaire_diffusion) FROM diffusion WHERE publication_status = 'published'");
+            $first = (new \DateTime($existing ?? '2026-12-21'))->modify('-14 days')->setTime(12, 30);
+            $category = $this->createCategorie();
+            $active = $this->createEmission($category, 'Active', clone $first);
+            $removed = $this->createEmission($category, 'Retirée', clone $first)->softDelete();
+            $this->createDiffusion($active, (clone $first)->modify('-1 day'))->markAsUnpublished();
+            $oldest = $this->createDiffusion($removed, clone $first)->markAsPublished();
+            $later = $this->createDiffusion($active, (clone $first)->modify('+1 day'))->markAsPublished();
+            $this->flush();
+
+            $rows = $this->repository->findPublishedByWeek(
+                (clone $first)->modify('-1 day'), (clone $first)->modify('+7 days')
+            );
+            self::assertSame([$oldest, $later], $rows);
+            self::assertSame($first->format('Y-m-d H:i:s'), $this->repository->earliestPublishedCivilTime());
+            if (null === $existing) {
+                $oldest->markAsUnpublished();
+                $later->markAsUnpublished();
+                $this->flush();
+                self::assertNull($this->repository->earliestPublishedCivilTime());
+            }
+        } finally {
+            $connection->rollBack();
+        }
     }
 
     public function testFindLatestReturnsNewestIdsAndRespectsLimit(): void
@@ -345,49 +391,111 @@ class DiffusionRepositoryTest extends KernelTestCase
 
     public function testFindPublishedByWeekReturnsOnlyPublishedDiffusionsInChronologicalOrder(): void
     {
-        $categorie = $this->createCategorie();
+        $connection = $this->em->getConnection();
+        self::assertSame('symfony_test', $connection->fetchOne('SELECT DATABASE()'));
+        $connection->beginTransaction();
+        try {
+            // Choisir une semaine libre sans effacer les autres fixtures de la base de test.
+            $latest = $connection->fetchOne('SELECT MAX(horaire_diffusion) FROM diffusion');
+            $start = (new \DateTimeImmutable($latest ?? '2026-09-01'))->modify('next tuesday')->setTime(0, 0);
+            $end = $start->modify('+7 days');
+            $categorie = $this->createCategorie();
+            $theme = (new Theme())->setName('Archives')->setUpdatedAt(new \DateTime());
+            $this->em->persist($theme);
+            $emission = $this->createEmission($categorie, 'Emission semaine publiée', \DateTime::createFromImmutable($start));
+            $emission->setTheme($theme);
+            $withoutTheme = $this->createEmission($categorie, 'Sans thème', \DateTime::createFromImmutable($start));
 
-        $emission = $this->createEmission(
-            $categorie,
-            'Emission semaine publiée',
-            new \DateTime('2026-09-01')
-        );
+            $publishedSecond = $this->createDiffusion($withoutTheme, \DateTime::createFromImmutable($start->modify('+3 days 11 hours')), 3)->markAsPublished();
+            $this->createDiffusion($emission, \DateTime::createFromImmutable($start->modify('+2 days 10 hours')), 2)->markAsUnpublished();
+            $publishedFirst = $this->createDiffusion($emission, \DateTime::createFromImmutable($start), 1)->markAsPublished();
+            $this->createDiffusion($emission, \DateTime::createFromImmutable($end), 4)->markAsPublished();
+            $this->createDiffusion($emission, \DateTime::createFromImmutable($start->modify('-1 second')), 5)->markAsPublished();
+            $this->flush();
+            $this->em->clear();
 
-        $publishedFirst = $this->createDiffusion(
-            $emission,
-            new \DateTime('2026-09-09 09:00:00'),
-            1
-        )->setPublicationStatus(Diffusion::STATUS_PUBLISHED);
+            $results = $this->repository->findPublishedByWeek($start, $end);
+            self::assertCount(2, $results);
+            self::assertSame($publishedFirst->getId(), $results[0]->getId());
+            self::assertSame($publishedSecond->getId(), $results[1]->getId());
+            self::assertNull($results[1]->getEmission()->getTheme());
+            $loaded = $results[0]->getEmission()->getTheme();
+            self::assertNotNull($loaded);
+            $lazy = $this->em->isUninitializedObject($loaded);
 
-        $this->createDiffusion(
-            $emission,
-            new \DateTime('2026-09-10 10:00:00'),
-            2
-        )->setPublicationStatus(Diffusion::STATUS_UNPUBLISHED);
+            // Compteur de la seule session MySQL courante, hors requête principale.
+            $selects = static fn (): int => (int) $connection->fetchAssociative("SHOW SESSION STATUS LIKE 'Com_select'")['Value'];
+            $before = $selects();
+            $name = $loaded->getName();
+            $extra = $selects() - $before;
+            self::assertSame('Archives', $name);
+            self::assertSame($theme->getId(), $loaded->getId());
+            self::assertSame(['lazy' => false, 'SELECT' => 0], ['lazy' => $lazy, 'SELECT' => $extra]);
+        } finally {
+            $connection->rollBack();
+        }
+    }
 
-        $publishedSecond = $this->createDiffusion(
-            $emission,
-            new \DateTime('2026-09-11 11:00:00'),
-            3
-        )->setPublicationStatus(Diffusion::STATUS_PUBLISHED);
+    public function testFindRebroadcastCandidatesByGroupKeys(): void
+    {
+        $connection = $this->em->getConnection();
+        self::assertSame('symfony_test', $connection->fetchOne('SELECT DATABASE()'));
+        $connection->beginTransaction();
+        try {
+            $category = $this->createCategorie();
+            $winter = new \DateTime('2026-01-05 09:00:01 UTC');
+            $summer = new \DateTime('2026-07-07 00:00:00 UTC');
+            $first = $this->createEmission($category, 'Première', $winter);
+            $other = $this->createEmission($category, 'Autre', $winter);
+            $suffix = $this->unique();
+            $key = 'radio_' . $suffix;
+            $secondKey = 'concert_' . $suffix;
+            $published = [
+                $this->createDiffusion($first, $winter)->setAssignmentGroupKey($key),
+                $this->createDiffusion($first, $winter)->setAssignmentGroupKey($key),
+                $this->createDiffusion($other, $winter)->setAssignmentGroupKey($key),
+                $this->createDiffusion($first, $summer)->setAssignmentGroupKey($secondKey),
+            ];
+            $variants = [];
+            foreach ([strtoupper($key), 'rádio_' . $suffix, $key . ' '] as $variant) {
+                $variants[] = $this->createDiffusion($first, $summer)->setAssignmentGroupKey($variant);
+            }
+            $this->createDiffusion($first, $winter)->setAssignmentGroupKey($key)->markAsUnpublished();
+            $this->createDiffusion($first, $winter)->setAssignmentGroupKey('unrelated_' . $suffix);
+            $this->createDiffusion($first, $winter);
+            $this->flush();
+            $this->em->clear();
 
-        $this->createDiffusion(
-            $emission,
-            new \DateTime('2026-09-15 00:00:00'),
-            4
-        )->setPublicationStatus(Diffusion::STATUS_PUBLISHED);
-
-        $this->flush();
-
-        /** @var Diffusion[] $results */
-        $results = $this->repository->findPublishedByWeek(
-            new \DateTimeImmutable('2026-09-08 00:00:00'),
-            new \DateTimeImmutable('2026-09-15 00:00:00')
-        );
-
-        $this->assertCount(2, $results);
-        $this->assertSame($publishedFirst->getId(), $results[0]->getId());
-        $this->assertSame($publishedSecond->getId(), $results[1]->getId());
+            $selects = static fn (): int => (int) $connection->fetchAssociative("SHOW SESSION STATUS LIKE 'Com_select'")['Value'];
+            $before = $selects();
+            self::assertSame([], $this->repository->findRebroadcastCandidatesByGroupKeys([]));
+            self::assertSame([], $this->repository->findRebroadcastCandidatesByGroupKeys([null, '', '   ']));
+            $empty = $selects();
+            $rows = $this->repository->findRebroadcastCandidatesByGroupKeys([$key, $secondKey, $key]);
+            $loaded = $selects();
+            $describe = static fn (Diffusion $row): array => [
+                $row->getId(), $row->getAssignmentGroupKey(), $row->getEmission()->getId(),
+                $row->getHoraireDiffusion()->format('Y-m-d H:i:s'), $row->getPublicationStatus(),
+            ];
+            $actual = array_map($describe, $rows);
+            $read = $selects();
+            self::assertSame([0, 1, 0], [$empty - $before, $loaded - $empty, $read - $loaded]);
+            foreach ($rows as $row) {
+                self::assertTrue($this->em->isUninitializedObject($row->getEmission()));
+            }
+            // Selon la collation, IN peut aussi rapporter ces variantes. Le builder vérifie la clé exacte.
+            $expected = array_map($describe, $published);
+            foreach (array_map($describe, $variants) as $variant) {
+                if (in_array($variant[0], array_column($actual, 0), true)) {
+                    $expected[] = $variant;
+                }
+            }
+            sort($expected);
+            sort($actual);
+            self::assertSame($expected, $actual);
+        } finally {
+            $connection->rollBack();
+        }
     }
 
     public function testFindLatestByEmissionReturnsOnlyPublishedRowsOrderedDescendingAndLimited(): void
@@ -1043,6 +1151,13 @@ class DiffusionRepositoryTest extends KernelTestCase
 
     protected function tearDown(): void
     {
+        if ($this->usesOwnTransaction()) {
+            $this->em->close();
+            parent::tearDown();
+
+            return;
+        }
+
         $this->em
             ->createQuery('DELETE FROM App\Entity\Diffusion d')
             ->execute();

@@ -2,6 +2,13 @@ import { describe, expect, test, vi } from 'vitest'
 import * as arbitration from '../../../../assets/controllers/grid/arbitration'
 import { element, jsonResponse, mockNavigation } from '../../support/dom'
 
+const manualConflict = {
+    kind: 'manual', sourceType: 'draft', draftId: 30, diffusionId: null, draftType: 'manual_special',
+    title: 'Manuelle', categoryTitle: 'Hors règle', broadcastRank: 1,
+    startsAt: '2026-09-09 11:00:00', endsAt: '2026-09-09 12:00:00',
+    conflictType: 'regular_manual_overlap', conflictSeverity: 'partial',
+}
+
 function context() {
     return {
         selectedPostit: element({ slotId: '12', startsAt: 'destination', originalStartsAt: '2026-10-06 14:00:00' }),
@@ -222,6 +229,10 @@ describe('Arbitrages et restauration d’occurrences', () => {
         expect(navigation.href).toBe(
             '/admin/grille/2026-10-13'
         )
+
+        await arbitration.callConflictReschedule.call(ctx, manualConflict, 'next')
+        expect(fetch).toHaveBeenCalledOnce()
+        expect(ctx.askRebroadcastStrategy).toHaveBeenCalledOnce()
     })
 
     test('l’annulation d’un conflit utilise l’origine et transmet la stratégie des rediffusions', async () => {
@@ -282,6 +293,11 @@ describe('Arbitrages et restauration d’occurrences', () => {
         expect(
             navigation.reload
         ).toHaveBeenCalledOnce()
+
+        await arbitration.callConflictCancel.call(ctx, manualConflict)
+        expect(fetch).toHaveBeenCalledOnce()
+        expect(ctx.askRebroadcastStrategy).toHaveBeenCalledOnce()
+        expect(window.confirm).toHaveBeenCalledOnce()
     })
 
     test('refuser l’annulation ne demande pas quoi faire des rediffusions', async () => {

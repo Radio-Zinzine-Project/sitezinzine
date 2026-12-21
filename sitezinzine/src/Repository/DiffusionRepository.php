@@ -20,6 +20,17 @@ class DiffusionRepository extends ServiceEntityRepository
     }
 
 
+    public function earliestPublishedCivilTime(): ?string
+    {
+        return $this->createQueryBuilder('d')
+            ->select('MIN(d.horaireDiffusion)')
+            ->join('d.emission', 'e')
+            ->andWhere('d.publicationStatus = :status')
+            ->setParameter('status', Diffusion::STATUS_PUBLISHED)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
     public function findLatest(int $limit = 10): array
     {
         return $this->createQueryBuilder('d')
@@ -189,9 +200,10 @@ class DiffusionRepository extends ServiceEntityRepository
         \DateTimeInterface $end
     ): array {
         return $this->createQueryBuilder('d')
-            ->addSelect('e', 'c')
+            ->addSelect('e', 'c', 't')
             ->join('d.emission', 'e')
             ->leftJoin('e.categorie', 'c')
+            ->leftJoin('e.theme', 't')
             ->andWhere('d.horaireDiffusion >= :start')
             ->andWhere('d.horaireDiffusion < :end')
             ->andWhere('d.publicationStatus = :status')
@@ -255,6 +267,27 @@ class DiffusionRepository extends ServiceEntityRepository
             ->andWhere('d.assignmentGroupKey IN (:keys)')->setParameter('keys', $groupKeys)
             ->orderBy('d.horaireDiffusion', SortDirection::Ascending)
             ->addOrderBy('d.id', SortDirection::Ascending)
+            ->getQuery()->getResult();
+    }
+
+    /**
+     * La collation SQL peut inclure des clés voisines. Le programme vérifie ensuite
+     * la clé exacte et l'identifiant de l'émission pour chaque candidat.
+     *
+     * @return Diffusion[]
+     */
+    public function findRebroadcastCandidatesByGroupKeys(array $groupKeys): array
+    {
+        $keys = array_unique(array_filter($groupKeys, static fn ($key) => is_string($key) && trim($key) !== ''));
+        if (!$keys) {
+            return [];
+        }
+
+        return $this->createQueryBuilder('d')
+            ->andWhere('d.assignmentGroupKey IN (:keys)')
+            ->andWhere('d.publicationStatus = :status')
+            ->setParameter('status', Diffusion::STATUS_PUBLISHED)
+            ->setParameter('keys', array_values($keys))
             ->getQuery()->getResult();
     }
 

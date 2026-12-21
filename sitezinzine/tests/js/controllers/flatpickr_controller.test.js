@@ -5,7 +5,6 @@ import FlatpickrController from '../../../assets/controllers/flatpickr_controlle
 import { mountController, flushDom } from '../support/dom'
 
 vi.mock('flatpickr', () => ({ default: vi.fn() }))
-vi.mock('flatpickr/dist/l10n/fr.js', () => ({ French: { locale: 'test-fr' } }))
 let picker
 beforeEach(() => {
     picker = { destroy: vi.fn() }
@@ -19,6 +18,23 @@ describe('Intégration du sélecteur de date, Flatpickr simulé', () => {
         expect(flatpickr).toHaveBeenCalledWith(root, expect.objectContaining({
             enableTime: true, dateFormat: 'Y-m-d H:i', altFormat: 'd/m/Y H:i', locale: French,
         }))
+    })
+
+    test('conserve les dates françaises sans borner les formulaires existants', async () => {
+        await mountController('flatpickr', FlatpickrController, '<input data-controller="flatpickr">')
+        const options = flatpickr.mock.calls[0][1]
+        expect(options).toMatchObject({ dateFormat: 'Y-m-d', altInput: true, altFormat: 'd/m/Y', locale: French })
+        expect(options.locale.firstDayOfWeek).toBe(1)
+        expect(options.minDate).toBeUndefined()
+        expect(options.maxDate).toBeUndefined()
+    })
+
+    test.each(['min', 'max'])('transmet la borne %s indépendamment', async bound => {
+        await mountController('flatpickr', FlatpickrController,
+            `<input data-controller="flatpickr" data-flatpickr-${bound}-date-value="2026-12-20">`)
+        const options = flatpickr.mock.calls[0][1]
+        expect(options[bound === 'min' ? 'maxDate' : 'minDate']).toBeUndefined()
+        expect(options[bound + 'Date']).toBe('2026-12-20')
     })
 
     test('une reconnexion détruit l’ancien widget avant d’en créer un nouveau', async () => {

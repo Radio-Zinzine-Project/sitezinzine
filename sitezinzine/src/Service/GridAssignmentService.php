@@ -189,14 +189,21 @@ class GridAssignmentService
              *
              * On conserve :
              * - l'identifiant du Draft ;
-             * - son horaire ;
-             * - sa durée ;
+             * - son horaire de début ;
              * - son rang ;
              * - son groupe ;
              * - son éventuel lien avec une Diffusion publiée.
              */
+                $emissionMinutes = $emission->getDuree();
                 foreach ($manualRebroadcasts as $manualDraft) {
                     $manualDraft->setEmission($emission);
+                    $startsAt = $manualDraft->getHoraireDiffusion();
+                    if ($startsAt !== null && $emissionMinutes !== null && $emissionMinutes > 0 && $emissionMinutes < 240) {
+                        $manualDraft->setSchedule(
+                            $startsAt,
+                            RegularSlotOccupancy::durationMinutes($emissionMinutes, $emissionMinutes)
+                        );
+                    }
                 }
 
 
@@ -582,15 +589,21 @@ class GridAssignmentService
         string $groupKey
     ): void {
         $durationMinutes = $slot->getDurationMinutes();
+        $emissionMinutes = $emission->getDuree();
 
         if ($durationMinutes === null || $durationMinutes <= 0) {
-            $durationMinutes = $emission->getDuree();
+            $durationMinutes = $emissionMinutes;
         }
 
         if ($durationMinutes === null || $durationMinutes <= 0) {
             throw new \RuntimeException(
                 'Impossible de déterminer la durée de la diffusion.'
             );
+        }
+
+        // Conserver le traitement existant des durées hors contraintes de la fiche.
+        if ($emissionMinutes !== null && $emissionMinutes > 0 && $emissionMinutes < 240) {
+            $durationMinutes = RegularSlotOccupancy::durationMinutes($durationMinutes, $emissionMinutes);
         }
 
         // Recherche également les drafts supprimés logiquement.

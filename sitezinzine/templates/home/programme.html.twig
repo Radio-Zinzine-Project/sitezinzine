@@ -56,9 +56,42 @@
    NAVIGATION JOURS
    ========================= */
 
+.programme-navigation,
+.programme-calendar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1.25rem;
+}
+
+.programme-navigation a,
+.programme-calendar input,
+.programme-calendar button {
+    border: 1px solid #E40039;
+    border-radius: 8px;
+    padding: 0.65rem;
+    font: inherit;
+    color: inherit;
+    background: white;
+}
+
+.programme-calendar input {
+    width: 11rem;
+    max-width: 100%;
+}
+
+.programme-navigation a:hover,
+.programme-calendar button {
+    background: #C60032;
+    color: white;
+    cursor: pointer;
+}
+
 .programme-days {
     display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-columns: repeat(8, minmax(0, 1fr));
     gap: 0.5rem;
     margin-bottom: 3rem;
 }
@@ -163,6 +196,31 @@
     border-bottom: none;
 }
 
+.programme-emission--with-rebroadcasts {
+    grid-template-columns: 130px minmax(0, 1fr) min(32%, 17rem);
+}
+
+.programme-rebroadcasts {
+    align-self: start;
+    min-width: 0;
+    padding-left: 1rem;
+    border-left: 1px solid #e5e5e5;
+    color: #666;
+    font-size: 0.88rem;
+    font-weight: 600;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.programme-rebroadcasts strong {
+    color: #E40039;
+    font-weight: 800;
+}
+
+.programme-rebroadcasts li {
+    margin-top: 0.25rem;
+}
+
 .programme-time {
     padding-top: 0.1rem;
 
@@ -223,10 +281,6 @@
     overflow: hidden;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
-}
-
-html {
-    scroll-behavior: smooth;
 }
 
 .programme-back-top {
@@ -320,6 +374,16 @@ html {
         gap: 1rem;
     }
 
+    .programme-emission--with-rebroadcasts {
+        row-gap: 0.5rem;
+    }
+
+    .programme-rebroadcasts {
+        grid-column: 2;
+        padding-left: 0;
+        border-left: none;
+    }
+
     .programme-time {
         font-size: 0.9rem;
     }
@@ -385,19 +449,44 @@ html {
                 </h1>
                 <p class="programme-period">
                     Du
-                    {{ programme.startOfWeek|format_datetime('long', 'none', locale='fr') }}
+                    {{ programme.startOfWeek|format_datetime('long', 'none', timezone='Europe/Paris', locale='fr') }}
                     au
-                    {{ programme.endOfWeek|format_datetime('long', 'none', locale='fr') }}
+                    {{ programme.endOfWeek|format_datetime('long', 'none', timezone='Europe/Paris', locale='fr') }}
                 </p>
             </header>
+            {% set monday = (programme.days|first).key %}
+            {% set historical = monday < currentMonday %}
+            {% set maxDate = (currentMonday ~ ' Europe/Paris')|date_modify('+6 days')|date('Y-m-d', 'Europe/Paris') %}
+            <nav class="programme-navigation" aria-label="Navigation entre les semaines">
+                {% if monday > minDate %}
+                    {% set previous = programme.startOfWeek|date_modify('-7 days')|date('Y-m-d', 'Europe/Paris') %}
+                    <a href="{{ path('programme', {date: previous}) }}">← Semaine précédente</a>
+                {% endif %}
+                {% if historical %}
+                    <a href="{{ path('programme') }}">Programme actuel</a>
+                    <a href="{{ path('programme', {date: (programme.days|last).key}) }}">Semaine suivante →</a>
+                {% endif %}
+            </nav>
+            <form class="programme-calendar" method="get" action="{{ path('programme') }}">
+                <label for="programme-date">Semaine du</label>
+                <input type="date" id="programme-date" name="date" required
+                       value="{{ monday }}" min="{{ minDate }}" max="{{ maxDate }}"
+                       data-controller="flatpickr"
+                       data-flatpickr-min-date-value="{{ minDate }}"
+                       data-flatpickr-max-date-value="{{ maxDate }}">
+                <button type="submit">Consulter</button>
+            </form>
+            {% if historical and not (programme.days|filter(day => day.items is not empty)) %}
+                <p class="programme-empty">Aucune diffusion enregistrée pour cette période.</p>
+            {% endif %}
             <nav class="programme-days" aria-label="Accès rapide aux jours">
                 {% for day in programme.days %}
                     <a href="#jour-{{ day.key }}" class="programme-day-link">
                         <span class="programme-day-name">
-                            {{ day.date|format_datetime(pattern='EEEE', locale='fr') }}
+                            {{ day.date|format_datetime(pattern='EEEE', timezone='Europe/Paris', locale='fr') }}
                         </span>
                         <span class="programme-day-number">
-                            {{ day.date|date('d') }}
+                            {{ day.date|date('d', timezone='Europe/Paris') }}
                         </span>
                     </a>
                 {% endfor %}
@@ -407,28 +496,40 @@ html {
                     <section class="programme-day" id="jour-{{ day.key }}">
                         <header class="programme-day-header">
                             <h2>
-                                {{ day.date|format_datetime(pattern='EEEE', locale='fr') }}
+                                {{ day.date|format_datetime(pattern='EEEE', timezone='Europe/Paris', locale='fr') }}
                             </h2>
                             <span>
-                                {{ day.date|format_datetime(pattern='d MMMM', locale='fr') }}
+                                {{ day.date|format_datetime(pattern='d MMMM', timezone='Europe/Paris', locale='fr') }}
                             </span>
                         </header>
                         <div class="programme-list">
                             {% for item in day.items %}
-                                <article class="programme-emission">
+                                <article class="programme-emission{% if item.rebroadcasts %} programme-emission--with-rebroadcasts{% endif %}">
                                     <div class="programme-time">
-                                        {{ item.startsAt|date('H\\hi') }}
+                                        {{ item.startsAt|date('H\\hi', timezone='Europe/Paris') }}
                                     </div>
                                     <div class="programme-emission-content">
                                         {% if item.emission %}
                                             <h3>
-                                                <a href="{{ path('emission.show', {'id': item.emission.id}) }}">
+                                                {% if item.emission.deleted %}
                                                     {{ item.emission.titre }}
-                                                </a>
+                                                {% else %}
+                                                    <a href="{{ path('emission.show', {'id': item.emission.id}) }}">
+                                                        {{ item.emission.titre }}
+                                                    </a>
+                                                {% endif %}
                                             </h3>
+                                            {% if item.emission.deleted %}
+                                                <p>Émission supprimée</p>
+                                            {% endif %}
                                             {% if item.category %}
                                                 <div class="programme-category">
                                                     {{ item.category.titre }}
+                                                </div>
+                                            {% endif %}
+                                            {% if item.emission.theme and item.emission.theme.name|trim is not empty %}
+                                                <div class="programme-category">
+                                                    Thème : {{ item.emission.theme.name }}
                                                 </div>
                                             {% endif %}
                                             {% if not item.emission.isAutoGenerated and item.emission.descriptif %}
@@ -447,6 +548,16 @@ html {
                                             {% endif %}
                                         {% endif %}
                                     </div>
+                                    {% if item.rebroadcasts %}
+                                        <div class="programme-rebroadcasts">
+                                            <strong>{{ item.rebroadcasts|length == 1 ? 'Rediffusion' : 'Rediffusions' }}</strong>
+                                            <ul>
+                                                {% for rebroadcast in item.rebroadcasts %}
+                                                    <li>{{ rebroadcast|format_datetime('long', 'none', timezone='Europe/Paris', locale='fr') }} à {{ rebroadcast|date('H\\hi', timezone='Europe/Paris') }}</li>
+                                                {% endfor %}
+                                            </ul>
+                                        </div>
+                                    {% endif %}
                                 </article>
                             {% else %}
                                 <p class="programme-empty">

@@ -102,11 +102,72 @@ class GridPlacementConflictService
             $weekEnd
         );
 
+        $this->applyRegularOccupations($daySegments);
+
         return $this->gridConflictDetector->findBlockingOverlapsForRange(
             $daySegments,
             $startsAt,
             $endsAt
         );
+    }
+
+    private function applyRegularOccupations(array &$daySegments): void
+    {
+        $zone = new \DateTimeZone('Europe/Paris');
+        $format = 'Y-m-d H:i:s';
+        $pairs = [];
+        $targets = [];
+
+        // Une prolongation peut atteindre le candidat même si la réservation ne le touche pas.
+        foreach ($daySegments as $day => $segments) {
+            foreach ($segments as $index => $segment) {
+                if (false === ($segment['isBlocking'] ?? true) || true === ($segment['isCancelled'] ?? false)) {
+                    continue;
+                }
+
+                $slotId = $segment['slotId'] ?? null;
+                $start = $segment['startsAt'] ?? null;
+                $origin = $segment['originalStartsAt'] ?? $start;
+                if (null === $slotId || !is_string($start) || !is_string($origin)) {
+                    continue;
+                }
+
+                $original = \DateTimeImmutable::createFromFormat($format, $origin, $zone);
+                $effective = $start === $origin ? $original : \DateTimeImmutable::createFromFormat($format, $start, $zone);
+                if (!$original || $original->format($format) !== $origin
+                    || !$effective || $effective->format($format) !== $start
+                ) {
+                    continue;
+                }
+
+                // Le draft reste à l'origine, même si le segment est projeté ailleurs.
+                $key = $slotId . '_' . $origin;
+                $pairs[$key] = ['slotId' => $slotId, 'startsAt' => $original];
+                $targets[$key][] = [$day, $index, $effective];
+            }
+        }
+
+        if ([] === $pairs) {
+            return;
+        }
+
+        $drafts = $this->draftRepository->findRegularDraftsBySlotAndStartsAtPairs(array_values($pairs));
+        foreach ($drafts as $draft) {
+            $start = $draft->getHoraireDiffusion();
+            $duration = $draft->getDurationMinutes();
+            $end = $draft->getEndsAt();
+            if (null === $start || null === $duration || $duration < 1 || null === $end
+                || $start->modify("+$duration minutes")->format($format) !== $end->format($format)
+            ) {
+                continue;
+            }
+
+            $key = $draft->getSlot()->getId() . '_' . $start->format($format);
+            foreach ($targets[$key] ?? [] as [$day, $index, $effective]) {
+                $daySegments[$day][$index]['duration'] = $duration;
+                $daySegments[$day][$index]['endsAt'] = $effective->modify("+$duration minutes")->format($format);
+            }
+        }
     }
 
     public function hasBlockingRegularOverlap(

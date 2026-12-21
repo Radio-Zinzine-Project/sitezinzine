@@ -1,7 +1,6 @@
 {% extends 'base.html.twig' %}
 {% block title %}
-  "Émission : " ~
-  {{ emission.titre }}
+  {{ 'Émission : ' ~ emission.titre }}
 {% endblock %}
 {% block body %}
   <style>
@@ -590,11 +589,13 @@
                   <tbody>
                     <tr>
                       <td>
-                        <strong>
-                          Thème :
-                        </strong>
-                        {{ emission.theme.name }}
-                        <br>
+                        {% if theme %}
+                          <strong>
+                            Thème :
+                          </strong>
+                          {{ emission.theme.name }}
+                          <br>
+                        {% endif %}
                           <strong>
                             Animateur·rice·s :
                           </strong>
@@ -700,15 +701,16 @@
                       </div>
                       <!-- /.fiche-emission -->
                       <img class="bottom" src="/images/top-content-dechire-D.gif">
+                      {% if theme %}
                         <div class="theme">
                           {# On passe au composant la liste des IDs de thèmes du groupe #}
                           {{ component('related_emissions', {
-  groupIds: themesInGroup|map(t => t.id),
-  selected: [],
-  page: 1
-}) }}
+                            groupIds: themesInGroup|map(t => t.id),
+                            selected: [],
+                            page: 1
+                          }) }}
                         </div>
-                      <!-- /.theme -->
+                      {% endif %}
                       </div>
                     <!-- /.bodyemission -->
                   </tr>

@@ -192,6 +192,10 @@ final class ProgrammationAssignmentSynchronizerTest extends KernelTestCase
     public function testRegularRebroadcastMovesWhenSlotScheduleChanges(): void
     {
         $fixture = $this->createRegularGroup();
+        $fixture['emission']->setDuree(61);
+        foreach ([$fixture['rank1Draft'], $fixture['rank2Draft']] as $draft) {
+            $draft->setSchedule($draft->getHoraireDiffusion(), 75);
+        }
 
         $rule = $fixture['rule'];
         $rank2Slot = $fixture['rank2Slot'];
@@ -219,14 +223,24 @@ final class ProgrammationAssignmentSynchronizerTest extends KernelTestCase
         );
 
         self::assertSame(1, $result['processedGroups']);
-        self::assertSame(1, $result['movedRegularDrafts']);
         self::assertSame(0, $result['createdPendingRebroadcasts']);
         self::assertSame(0, $result['invalidatedGroups']);
+        self::assertSame($rank2DraftId, $rank2Draft->getId());
+        self::assertSame($fixture['groupKey'], $rank2Draft->getAssignmentGroupKey());
+        self::assertSame(2, $rank2Draft->getNombreDiffusion());
+        self::assertSame($fixture['emission']->getId(), $rank2Draft->getEmission()?->getId());
+        self::assertSame(61, $rank2Draft->getEmission()?->getDuree());
+        self::assertSame(60, $rank2Draft->getSlot()?->getDurationMinutes());
+        self::assertSame(
+            [75, '2099-01-07 11:15:00', 1],
+            [$rank2Draft->getDurationMinutes(), $rank2Draft->getEndsAt()?->format('Y-m-d H:i:s'), $result['movedRegularDrafts']]
+        );
     }
 
     public function testNewRegularRebroadcastSlotReceivesSameEmission(): void
     {
         $fixture = $this->createRegularGroup();
+        $fixture['emission']->setDuree(52);
 
         $rule = $fixture['rule'];
         $emissionId = $fixture['emission']->getId();
@@ -236,7 +250,7 @@ final class ProgrammationAssignmentSynchronizerTest extends KernelTestCase
             $rule,
             4,
             '12:00:00',
-            60,
+            90,
             3
         );
 
@@ -279,6 +293,23 @@ final class ProgrammationAssignmentSynchronizerTest extends KernelTestCase
 
         self::assertSame(1, $result['createdRegularDrafts']);
         self::assertSame(0, $result['createdPendingRebroadcasts']);
+        self::assertCount(3, $groupDrafts);
+        self::assertSame(0, $result['movedRegularDrafts']);
+        foreach ([1, 2] as $rank) {
+            $previous = $fixture['rank'.$rank.'Draft'];
+            $current = $groupDrafts[$rank - 1];
+            self::assertSame($previous->getId(), $current->getId());
+            self::assertSame($rank, $current->getNombreDiffusion());
+            self::assertSame(60, $current->getDurationMinutes());
+        }
+        self::assertSame($groupKey, $rank3Draft->getAssignmentGroupKey());
+        self::assertSame($rank3Slot->getId(), $rank3Draft->getSlot()?->getId());
+        self::assertSame(90, $rank3Draft->getSlot()?->getDurationMinutes());
+        self::assertSame(52, $rank3Draft->getEmission()?->getDuree());
+        self::assertSame(
+            [60, '2099-01-08 13:00:00'],
+            [$rank3Draft->getDurationMinutes(), $rank3Draft->getEndsAt()?->format('Y-m-d H:i:s')]
+        );
     }
 
     public function testRemovedRegularRebroadcastDoesNotCreateAdditionalPending(): void
@@ -1151,7 +1182,9 @@ final class ProgrammationAssignmentSynchronizerTest extends KernelTestCase
         [
             'rule' => $rule,
             'groupKey' => $groupKey,
+            'emission' => $emission,
         ] = $this->createRegularGroup();
+        $emission->setDuree(52);
 
         $drafts = $this->draftRepository
             ->findByAssignmentGroupKey($groupKey);
@@ -1204,7 +1237,7 @@ final class ProgrammationAssignmentSynchronizerTest extends KernelTestCase
             ->setStartTime(
                 new \DateTimeImmutable('10:00')
             )
-            ->setDurationMinutes(60)
+            ->setDurationMinutes(90)
             ->setBroadcastRank(2)
             ->setWeekOffset(0)
             ->setIsActive(true);
@@ -1248,6 +1281,14 @@ final class ProgrammationAssignmentSynchronizerTest extends KernelTestCase
         self::assertSame(
             0,
             $result['removedRegularDrafts']
+        );
+        self::assertSame($groupKey, $secondDraft->getAssignmentGroupKey());
+        self::assertSame($emission, $secondDraft->getEmission());
+        self::assertSame(52, $emission->getDuree());
+        self::assertSame(90, $replacementSlot->getDurationMinutes());
+        self::assertSame(
+            [60, '2099-01-09 11:00:00'],
+            [$secondDraft->getDurationMinutes(), $secondDraft->getEndsAt()?->format('Y-m-d H:i:s')]
         );
     }
 
@@ -1412,7 +1453,7 @@ final class ProgrammationAssignmentSynchronizerTest extends KernelTestCase
      * L'origine du groupe reste exactement la même :
      * mardi 06/01/2099 à 20h.
      *
-     * Seule la durée du premier passage change.
+     * Seule la réservation change. Le calendrier du draft reste correct.
      * Le groupe ne doit donc surtout pas être invalidé.
      */
         $rank1Slot->setDurationMinutes(90);
@@ -1435,12 +1476,13 @@ final class ProgrammationAssignmentSynchronizerTest extends KernelTestCase
             $rank1Draft->getHoraireDiffusion()?->format('Y-m-d H:i:s')
         );
 
-        self::assertSame(
-            '2099-01-06 21:30:00',
-            $rank1Draft->getEndsAt()?->format('Y-m-d H:i:s')
-        );
-
-        self::assertSame(90, $rank1Draft->getDurationMinutes());
+        self::assertSame($rank1DraftId, $rank1Draft->getId());
+        self::assertSame(1, $rank1Draft->getNombreDiffusion());
+        self::assertSame($groupKey, $rank1Draft->getAssignmentGroupKey());
+        self::assertSame($fixture['emission']->getId(), $rank1Draft->getEmission()?->getId());
+        self::assertSame(60, $rank1Draft->getEmission()?->getDuree());
+        self::assertSame($rank1Slot->getId(), $rank1Draft->getSlot()?->getId());
+        self::assertSame(90, $rank1Draft->getSlot()?->getDurationMinutes());
 
         self::assertCount(
             2,
@@ -1449,10 +1491,13 @@ final class ProgrammationAssignmentSynchronizerTest extends KernelTestCase
 
         self::assertSame(1, $result['processedGroups']);
         self::assertSame(0, $result['invalidatedGroups']);
-        self::assertSame(1, $result['movedRegularDrafts']);
         self::assertSame(0, $result['createdRegularDrafts']);
         self::assertSame(0, $result['removedRegularDrafts']);
         self::assertSame(0, $result['createdPendingRebroadcasts']);
+        self::assertSame(
+            [60, '2099-01-06 21:00:00', 0],
+            [$rank1Draft->getDurationMinutes(), $rank1Draft->getEndsAt()?->format('Y-m-d H:i:s'), $result['movedRegularDrafts']]
+        );
     }
 
     public function testManualRebroadcastAfterRegularScheduleIsPreserved(): void

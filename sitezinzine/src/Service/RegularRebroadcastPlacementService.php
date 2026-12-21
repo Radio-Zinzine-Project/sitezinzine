@@ -85,6 +85,9 @@ class RegularRebroadcastPlacementService
 
         if ($duration < 1) {
             $duration = 15;
+        } elseif ($duration < 240 && str_starts_with($assignmentGroupKey, 'rule_')) {
+            // Une rediffusion supplémentaire n'a pas de réservation propre.
+            $duration = RegularSlotOccupancy::durationMinutes($duration, $duration);
         }
 
         $groupDrafts = $this->draftRepository

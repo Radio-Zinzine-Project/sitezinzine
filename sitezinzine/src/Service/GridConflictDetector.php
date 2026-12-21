@@ -8,13 +8,18 @@ class GridConflictDetector
 {
     /**
      * @param array<int, array<int, array<string, mixed>>> $daySegments
+     * @param array<int, array<int, array<string, mixed>>> $manualDraftsByDay Enrichies sur place, déjà triées par début.
      *
      * @return array<int, array<int, array<string, mixed>>>
      */
-    public function detectForWeek(array $daySegments): array
+    public function detectForWeek(array $daySegments, array &$manualDraftsByDay = [], string $source = 'draft'): array
     {
-        foreach ($daySegments as &$segments) {
-            $segments = $this->detectForDay($segments);
+        foreach ($daySegments as $day => &$segments) {
+            $mixed = !empty($manualDraftsByDay[$day]);
+            $segments = $this->detectForDay($segments, $source);
+            if ($mixed) {
+                $this->addMixedConflicts($segments, $manualDraftsByDay[$day], $source);
+            }
         }
         unset($segments);
 
@@ -26,14 +31,10 @@ class GridConflictDetector
      *
      * @return array<int, array<string, mixed>>
      */
-    public function detectForDay(array $segments): array
+    public function detectForDay(array $segments, ?string $source = null): array
     {
         foreach ($segments as &$segment) {
-            $segment['hasConflict'] = false;
-            $segment['conflictType'] = null;
-            $segment['conflictSeverity'] = null;
-            $segment['conflictCount'] = 0;
-            $segment['conflictWith'] = [];
+            $this->resetConflicts($segment);
         }
         unset($segment);
 
@@ -79,40 +80,79 @@ class GridConflictDetector
                 $conflictType = $this->resolveConflictType($segments[$i], $segments[$j]);
                 $conflictSeverity = $this->resolveConflictSeverity($currentStart, $currentEnd, $nextStart, $nextEnd);
 
-                $segments[$i]['hasConflict'] = true;
-                $segments[$j]['hasConflict'] = true;
-
-                $segments[$i]['conflictType'] = $this->mergeConflictType(
-                    $segments[$i]['conflictType'],
-                    $conflictType
+                $this->recordConflict(
+                    $segments[$i], $this->regularReference($segments[$j], $source), $conflictType, $conflictSeverity, $source
                 );
-
-                $segments[$j]['conflictType'] = $this->mergeConflictType(
-                    $segments[$j]['conflictType'],
-                    $conflictType
+                $this->recordConflict(
+                    $segments[$j], $this->regularReference($segments[$i], $source), $conflictType, $conflictSeverity, $source
                 );
-
-                $segments[$i]['conflictSeverity'] = $this->mergeConflictSeverity(
-                    $segments[$i]['conflictSeverity'],
-                    $conflictSeverity
-                );
-
-                $segments[$j]['conflictSeverity'] = $this->mergeConflictSeverity(
-                    $segments[$j]['conflictSeverity'],
-                    $conflictSeverity
-                );
-
-                $this->appendConflictReference($segments[$i], $segments[$j]);
-                $this->appendConflictReference($segments[$j], $segments[$i]);
             }
         }
 
+        return $segments;
+    }
+
+    private function resetConflicts(array &$item): void
+    {
+        $item['hasConflict'] = false;
+        $item['conflictType'] = null;
+        $item['conflictSeverity'] = null;
+        $item['conflictCount'] = 0;
+        $item['conflictWith'] = [];
+    }
+
+    private function addMixedConflicts(array &$segments, array &$manuals, string $source): void
+    {
+        foreach ($manuals as &$manual) {
+            $this->resetConflicts($manual);
+        }
+        unset($manual);
+
+        // Les deux listes sont triées par début. Une fin déjà dépassée le restera.
+        $first = 0;
+        $count = count($manuals);
+        $zone = new \DateTimeZone('Europe/Paris');
         foreach ($segments as &$segment) {
-            $segment['conflictCount'] = count($segment['conflictWith']);
+            if (false === ($segment['isBlocking'] ?? true) || !empty($segment['isCancelled'])
+                || !empty($segment['isRescheduledOrigin'])
+            ) {
+                continue;
+            }
+
+            while ($first < $count && $manuals[$first]['endsAt'] <= $segment['startsAt']) {
+                ++$first;
+            }
+            if ($first === $count) {
+                break;
+            }
+
+            $start = new \DateTimeImmutable($segment['startsAt'], $zone);
+            $end = new \DateTimeImmutable($segment['endsAt'], $zone);
+            for ($i = $first; $i < $count && $manuals[$i]['startsAt'] < $segment['endsAt']; ++$i) {
+                $manual = $manuals[$i];
+                $otherStart = new \DateTimeImmutable($manual['startsAt'], $zone);
+                $otherEnd = new \DateTimeImmutable($manual['endsAt'], $zone);
+                if (!$this->segmentsOverlap($start, $end, $otherStart, $otherEnd)) {
+                    continue;
+                }
+
+                $type = 'regular_manual_overlap';
+                $severity = $this->resolveConflictSeverity($start, $end, $otherStart, $otherEnd);
+                $this->recordConflict($segment, [
+                    'kind' => 'manual',
+                    'draftId' => 'draft' === $source ? $manual['id'] : null,
+                    'diffusionId' => $manual['diffusionId'] ?? null,
+                    'draftType' => $manual['draftType'],
+                    'title' => $manual['title'],
+                    'categoryTitle' => $manual['categoryTitle'],
+                    'broadcastRank' => $manual['broadcastRank'],
+                    'startsAt' => $manual['startsAt'],
+                    'endsAt' => $manual['endsAt'],
+                ], $type, $severity, $source);
+                $this->recordConflict($manuals[$i], $this->regularReference($segment, $source), $type, $severity, $source);
+            }
         }
         unset($segment);
-
-        return $segments;
     }
 
     private function segmentsOverlap(
@@ -195,11 +235,7 @@ class GridConflictDetector
             : $currentSeverity;
     }
 
-    /**
-     * @param array<string, mixed> $segment
-     * @param array<string, mixed> $other
-     */
-    private function appendConflictReference(array &$segment, array $other): void
+    private function regularReference(array $other, ?string $source): array
     {
         $reference = [
             'segmentKey' => $other['segmentKey'] ?? null,
@@ -209,19 +245,49 @@ class GridConflictDetector
             'ruleDisplayName' => $other['ruleDisplayName'] ?? null,
             'categoryTitle' => $other['categoryTitle'] ?? null,
             'broadcastRank' => $other['broadcastRank'] ?? null,
+            'originalStartsAt' => $other['originalStartsAt'] ?? null,
             'startsAt' => $other['startsAt'] ?? null,
             'endsAt' => $other['endsAt'] ?? null,
             'isProjectedOverride' => $other['isProjectedOverride'] ?? false,
             'projectionType' => $other['projectionType'] ?? null,
         ];
+        if (null !== $source) {
+            $reference['draftId'] = $other['draftId'] ?? null;
+            $reference['diffusionId'] = $other['diffusionId'] ?? null;
+        }
 
-        foreach ($segment['conflictWith'] as $existing) {
-            if (($existing['segmentKey'] ?? null) === $reference['segmentKey']) {
+        return $reference;
+    }
+
+    private function recordConflict(array &$item, array $reference, string $type, string $severity, ?string $source): void
+    {
+        $item['hasConflict'] = true;
+        $item['conflictType'] = $this->mergeConflictType($item['conflictType'], $type);
+        $item['conflictSeverity'] = $this->mergeConflictSeverity($item['conflictSeverity'], $severity);
+
+        // Conserver le type de chaque paire même si le résumé passe à « multiple ».
+        if (null !== $source) {
+            $reference['kind'] ??= 'regular';
+            $reference['sourceType'] = $source;
+            $reference['conflictType'] = $type;
+            $reference['conflictSeverity'] = $severity;
+        }
+
+        foreach ($item['conflictWith'] as $existing) {
+            if (($existing['kind'] ?? 'regular') !== ($reference['kind'] ?? 'regular')) {
+                continue;
+            }
+            if ('manual' === ($reference['kind'] ?? null)) {
+                if ($existing['draftId'] === $reference['draftId'] && $existing['diffusionId'] === $reference['diffusionId']) {
+                    return;
+                }
+            } elseif (($existing['segmentKey'] ?? null) === $reference['segmentKey']) {
                 return;
             }
         }
 
-        $segment['conflictWith'][] = $reference;
+        $item['conflictWith'][] = $reference;
+        $item['conflictCount'] = count($item['conflictWith']);
     }
 
     /**

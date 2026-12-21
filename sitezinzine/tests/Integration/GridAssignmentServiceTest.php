@@ -19,8 +19,12 @@ use App\Repository\GridSlotArbitrationRepository;
 use App\Repository\PendingRebroadcastRepository;
 use App\Service\GridPublicationService;
 use App\Service\GridAssignmentService;
+use App\Service\GridWeekValidation;
+use App\Service\PublicScheduleBuilder;
+use App\Service\ProgrammationGridBuilder;
 use App\Service\GridUnpublicationService;
 use App\Service\RegularRebroadcastPlacementService;
+use App\Service\RegularPendingVisibility;
 use App\Service\PendingRebroadcastPopulatorInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
@@ -1540,25 +1544,35 @@ class GridAssignmentServiceTest extends KernelTestCase
         $rank1DraftId = $rank1Draft->getId();
         $rank2DraftId = $rank2Draft->getId();
 
-        // On simule la publication de R2 uniquement.
-        $diffusion = (new Diffusion())
-            ->setEmission($emissionA)
-            ->setSchedule(
-                \DateTime::createFromInterface($rank2Date),
-                60
-            )
-            ->setNombreDiffusion(2)
-            ->setAssignmentGroupKey($rank2Draft->getAssignmentGroupKey())
-            ->markAsPublished();
-
-        $this->entityManager->persist($diffusion);
-
-        $rank2Draft->markAsPublished(
-            $diffusion,
-            new \DateTimeImmutable('2099-08-01 12:00:00')
+        // Seule la semaine de R2 est validée manuellement.
+        $paris = new \DateTimeZone('Europe/Paris');
+        $weekA = new \DateTimeImmutable('2099-08-04', $paris);
+        $weekB = $weekA->modify('+7 days');
+        $validation = static::getContainer()->get(GridWeekValidation::class);
+        $publication = static::getContainer()->get(GridPublicationService::class);
+        $builder = static::getContainer()->get(PublicScheduleBuilder::class);
+        $connection = $this->entityManager->getConnection();
+        $manualRevision = static fn () => $connection->fetchOne(
+            'SELECT manual_revision FROM grid_week_validation WHERE week_start = ?',
+            [$weekB->format('Y-m-d')]
         );
+        $validation->changeManually($weekB, true, $publication->publishWeek(...));
+        $initial = $validation->read($weekB);
+        self::assertTrue($initial['validated']);
+        $initialManualRevision = $manualRevision();
+        self::assertGreaterThan(0, $initialManualRevision);
+        self::assertFalse($validation->read($weekA)['validated']);
+        self::assertFalse($diffusionRepository->hasDiffusionsBetween($weekA, $weekB));
+        self::assertNull($rank1Draft->getPublishedDiffusion());
 
-        $this->entityManager->flush();
+        $diffusion = $rank2Draft->getPublishedDiffusion();
+        self::assertInstanceOf(Diffusion::class, $diffusion);
+        $group = $rank1Draft->getAssignmentGroupKey();
+        self::assertNotEmpty(trim((string) $group));
+        self::assertSame($group, $rank2Draft->getAssignmentGroupKey());
+        self::assertSame($group, $diffusion->getAssignmentGroupKey());
+        self::assertSame($emissionA->getId(), $diffusion->getEmission()?->getId());
+        self::assertSame('2099-08-13 20:00:00', $diffusion->getHoraireDiffusion()->format('Y-m-d H:i:s'));
 
         $diffusionId = $diffusion->getId();
         $emissionBId = $emissionB->getId();
@@ -1575,6 +1589,31 @@ class GridAssignmentServiceTest extends KernelTestCase
         );
 
         self::assertTrue($diffusion->isPublished());
+
+        // Chaque période est lue comme période courante, du lundi au lundi inclus.
+        $publicDays = static function (int $monday) use ($builder, $paris): array {
+            $start = new \DateTimeImmutable(sprintf('2099-08-%02d', $monday), $paris);
+            $days = $builder->buildPeriod($start, $start)['days'];
+            self::assertSame(
+                array_map(static fn (int $day) => sprintf('2099-08-%02d', $day), range($monday, $monday + 7)),
+                array_column($days, 'key')
+            );
+
+            return $days;
+        };
+        $assertPublicR2 = static function (int $emissionId) use ($publicDays, $diffusionId): void {
+            $days = $publicDays(10);
+            $cards = array_filter(
+                array_merge(...array_column($days, 'items')),
+                static fn (array $item) => $item['diffusion']?->getId() === $diffusionId
+            );
+            self::assertCount(1, $cards);
+            $card = reset($cards);
+            self::assertSame($emissionId, $card['emission']->getId());
+            self::assertSame('2099-08-13 20:00:00 Europe/Paris', $card['startsAt']->format('Y-m-d H:i:s e'));
+            self::assertSame([], $card['rebroadcasts']);
+        };
+        $assertPublicR2($emissionA->getId());
 
         // ACTION : remplacement de A par B.
         self::assertTrue(
@@ -1634,6 +1673,25 @@ class GridAssignmentServiceTest extends KernelTestCase
                 $rank1After->getAssignmentGroupKey()
             )
         );
+
+        self::assertFalse($validation->read($weekA)['validated']);
+        self::assertFalse($diffusionRepository->hasDiffusionsBetween($weekA, $weekB));
+        $after = $validation->read($weekB);
+        self::assertTrue($after['validated']);
+        self::assertSame($initialManualRevision, $manualRevision());
+        self::assertNotSame($initial['revision'], $after['revision']);
+        self::assertSame($group, $rank1After->getAssignmentGroupKey());
+        self::assertSame($group, $rank2After->getAssignmentGroupKey());
+        self::assertSame($group, $diffusionAfter->getAssignmentGroupKey());
+        self::assertSame('2099-08-13 20:00:00', $diffusionAfter->getHoraireDiffusion()->format('Y-m-d H:i:s'));
+        $assertPublicR2($emissionBId);
+
+        // Un créneau générique reste possible, mais R1 ne doit pas exposer B.
+        $sourceItems = array_merge(...array_column($publicDays(3), 'items'));
+        self::assertSame([], array_filter(
+            $sourceItems,
+            static fn (array $item) => $item['emission']?->getId() === $emissionBId
+        ));
     }
 
     public function testRemoveUnpublishesLastPublishedRebroadcastAndKeepsHistoricalDiffusion(): void
@@ -3124,9 +3182,52 @@ class GridAssignmentServiceTest extends KernelTestCase
         self::assertNull($draftB->getPublishedDiffusion());
     }
 
+    public function testInitialAssignmentsShortenAndExtendTheSameWeeklySlot(): void
+    {
+        $fixture = $this->createThreeBroadcastsFixture();
+        $slot = $fixture['slots'][1];
+        $slot->setStartTime(new \DateTimeImmutable('10:00:00'));
+        $fixture['slots'][2]->setIsActive(false);
+        $fixture['slots'][3]->setIsActive(false);
+
+        $short = $fixture['originalEmission']->setDuree(25);
+        $long = $fixture['replacementEmission']->setDuree(61);
+        $this->entityManager->flush();
+
+        // Two independent first assignments on consecutive Tuesdays.
+        $this->assignmentService->assign($slot, $short, new \DateTimeImmutable('2099-08-04 10:00:00'));
+        $this->assignmentService->assign($slot, $long, new \DateTimeImmutable('2099-08-11 10:00:00'));
+        $this->clearEntityManager();
+
+        $drafts = $this->entityManager->getRepository(DiffusionDraft::class)
+            ->findBy(['slot' => $slot], ['horaireDiffusion' => 'ASC']);
+        self::assertCount(2, $drafts);
+        $occupations = [];
+        foreach ([$short, $long] as $index => $emission) {
+            $draft = $drafts[$index];
+            self::assertSame(DiffusionDraft::STATUS_DRAFT, $draft->getPublicationStatus());
+            self::assertSame($emission->getId(), $draft->getEmission()?->getId());
+            self::assertSame([25, 61][$index], $draft->getEmission()?->getDuree());
+            self::assertSame(60, $draft->getSlot()?->getDurationMinutes());
+            $occupations[$draft->getHoraireDiffusion()->format('Y-m-d H:i:s')] = [
+                $draft->getDurationMinutes(),
+                $draft->getEndsAt()?->format('Y-m-d H:i:s'),
+            ];
+        }
+
+        self::assertSame([
+            '2099-08-04 10:00:00' => [30, '2099-08-04 10:30:00'],
+            '2099-08-11 10:00:00' => [75, '2099-08-11 11:15:00'],
+        ], $occupations);
+    }
+
     public function testAssignCreatesThreeBroadcasts(): void
     {
         $fixture = $this->createThreeBroadcastsFixture();
+        $fixture['originalEmission']->setDuree(110);
+        $fixture['slots'][2]->setDurationMinutes(90);
+        $fixture['slots'][3]->setDurationMinutes(120);
+        $this->entityManager->flush();
 
         self::assertTrue(
             $this->assignmentService->assign(
@@ -3139,9 +3240,12 @@ class GridAssignmentServiceTest extends KernelTestCase
         $repository = static::getContainer()
             ->get(DiffusionDraftRepository::class);
 
+        $this->clearEntityManager();
         $groupKeys = [];
+        $occupations = [];
+        $reservations = [1 => 60, 2 => 90, 3 => 120];
 
-        foreach ([1, 2, 3] as $rank) {
+        foreach ($reservations as $rank => $reservedMinutes) {
             $draft = $repository->findOneRegularBySlotAndHoraire(
                 $fixture['slots'][$rank],
                 $fixture['dates'][$rank]
@@ -3164,17 +3268,31 @@ class GridAssignmentServiceTest extends KernelTestCase
                 $draft->getPublicationStatus()
             );
 
+            self::assertSame(110, $draft->getEmission()?->getDuree());
+            self::assertSame($reservedMinutes, $draft->getSlot()?->getDurationMinutes());
+            $occupations[$rank] = [
+                $draft->getDurationMinutes(),
+                $draft->getEndsAt()?->format('Y-m-d H:i:s'),
+            ];
             $groupKeys[] = $draft->getAssignmentGroupKey();
         }
 
         self::assertCount(1, array_unique($groupKeys));
         self::assertNotEmpty($groupKeys[0]);
+        self::assertCount(3, $repository->findByAssignmentGroupKey($groupKeys[0]));
+        self::assertSame([
+            1 => [120, '2099-08-04 16:00:00'],
+            2 => [120, '2099-08-11 16:00:00'],
+            3 => [120, '2099-08-18 16:00:00'],
+        ], $occupations);
     }
 
 
     public function testReassignUpdatesThreeBroadcastsWithoutDuplicates(): void
     {
         $fixture = $this->createThreeBroadcastsFixture();
+        $short = $fixture['originalEmission']->setDuree(25);
+        $long = $fixture['replacementEmission']->setDuree(110);
 
         $repository = static::getContainer()
             ->get(DiffusionDraftRepository::class);
@@ -3200,52 +3318,41 @@ class GridAssignmentServiceTest extends KernelTestCase
 
             $originalDraftIds[$rank] = $draft->getId();
             $originalGroupKey ??= $draft->getAssignmentGroupKey();
+            self::assertSame(30, $draft->getDurationMinutes());
+            self::assertSame('14:30:00', $draft->getEndsAt()?->format('H:i:s'));
         }
 
-        self::assertTrue(
-            $this->assignmentService->assign(
-                $fixture['slots'][1],
-                $fixture['replacementEmission'],
-                $fixture['dates'][1]
-            )
-        );
+        self::assertNotEmpty($originalGroupKey);
+        foreach ([[$long, 120, '16:00:00'], [$short, 30, '14:30:00']] as [$next, $minutes, $end]) {
+            $firstSlot = $this->entityManager->find(ProgrammationRuleSlot::class, $fixture['slots'][1]->getId());
+            $emission = $this->entityManager->find(Emission::class, $next->getId());
+            self::assertTrue($this->assignmentService->assign($firstSlot, $emission, $fixture['dates'][1]));
+            $this->clearEntityManager();
 
-        $this->entityManager->clear();
+            self::assertSame(25, $this->entityManager->find(Emission::class, $short->getId())?->getDuree());
+            self::assertSame(110, $this->entityManager->find(Emission::class, $long->getId())?->getDuree());
+            self::assertCount(3, $repository->findByAssignmentGroupKey($originalGroupKey));
 
-        foreach ([1, 2, 3] as $rank) {
-            $draft = $repository->findOneRegularBySlotAndHoraire(
-                $fixture['slots'][$rank],
-                $fixture['dates'][$rank]
-            );
-
-            self::assertInstanceOf(DiffusionDraft::class, $draft);
-
-            self::assertSame(
-                $originalDraftIds[$rank],
-                $draft->getId()
-            );
-
-            self::assertSame(
-                $fixture['replacementEmission']->getId(),
-                $draft->getEmission()?->getId()
-            );
-
-            self::assertSame(
-                $originalGroupKey,
-                $draft->getAssignmentGroupKey()
-            );
+            foreach ($fixture['dates'] as $rank => $start) {
+                $draft = $repository->findOneRegularBySlotAndHoraire($fixture['slots'][$rank], $start);
+                self::assertInstanceOf(DiffusionDraft::class, $draft);
+                self::assertSame($originalDraftIds[$rank], $draft->getId());
+                self::assertSame($next->getId(), $draft->getEmission()?->getId());
+                self::assertSame($originalGroupKey, $draft->getAssignmentGroupKey());
+                self::assertSame($rank, $draft->getNombreDiffusion());
+                self::assertSame(60, $draft->getSlot()?->getDurationMinutes());
+                self::assertSame($minutes, $draft->getDurationMinutes());
+                self::assertSame($start->format('Y-m-d').' '.$end, $draft->getEndsAt()?->format('Y-m-d H:i:s'));
+            }
         }
-
-        self::assertCount(
-            3,
-            $repository->findByAssignmentGroupKey($originalGroupKey)
-        );
     }
 
 
     public function testRemoveDeletesThreeBroadcasts(): void
     {
         $fixture = $this->createThreeBroadcastsFixture();
+        $fixture['originalEmission']->setDuree(110);
+        $fixture['replacementEmission']->setDuree(25);
 
         $repository = static::getContainer()
             ->get(DiffusionDraftRepository::class);
@@ -3266,6 +3373,10 @@ class GridAssignmentServiceTest extends KernelTestCase
         self::assertInstanceOf(DiffusionDraft::class, $draft);
 
         $groupKey = $draft->getAssignmentGroupKey();
+        self::assertSame([120, 120, 120], array_map(
+            static fn (DiffusionDraft $member) => $member->getDurationMinutes(),
+            $repository->findByAssignmentGroupKey($groupKey)
+        ));
 
         self::assertTrue(
             $this->assignmentService->remove(
@@ -3289,6 +3400,42 @@ class GridAssignmentServiceTest extends KernelTestCase
             0,
             $repository->findByAssignmentGroupKey($groupKey)
         );
+
+        self::assertSame(110, $this->entityManager->find(Emission::class, $fixture['originalEmission']->getId())?->getDuree());
+        $rule = $this->entityManager->find(ProgrammationRule::class, $fixture['rule']->getId());
+        $builder = static::getContainer()->get(ProgrammationGridBuilder::class);
+        $origin = $fixture['dates'][1];
+        $week = $origin->setTime(0, 0);
+        $segments = $builder->buildRuleOccurrencesForWeek($rule, $week, $week->modify('+7 days'));
+        $bySlot = array_column(array_filter(
+            $segments,
+            static fn (array $segment): bool => $segment['firstBroadcastStartsAt'] === $origin->format('Y-m-d H:i:s')
+        ), null, 'slotId');
+        self::assertCount(3, $bySlot);
+        foreach ($fixture['dates'] as $rank => $start) {
+            $slot = $fixture['slots'][$rank];
+            self::assertNull($repository->findOneRegularIncludingDeletedBySlotAndHoraire($slot, $start));
+            $free = $bySlot[$slot->getId()];
+            self::assertSame($start->format('Y-m-d H:i:s'), $free['startsAt']);
+            self::assertSame(60, $free['duration']);
+            self::assertSame($start->format('Y-m-d').' 15:00:00', $free['endsAt']);
+        }
+
+        $firstSlot = $this->entityManager->find(ProgrammationRuleSlot::class, $fixture['slots'][1]->getId());
+        $next = $this->entityManager->find(Emission::class, $fixture['replacementEmission']->getId());
+        self::assertTrue($this->assignmentService->assign($firstSlot, $next, $fixture['dates'][1]));
+        $this->clearEntityManager();
+
+        self::assertCount(3, $repository->findByAssignmentGroupKey($groupKey));
+        foreach ($fixture['dates'] as $rank => $start) {
+            $draft = $repository->findOneRegularBySlotAndHoraire($fixture['slots'][$rank], $start);
+            self::assertInstanceOf(DiffusionDraft::class, $draft);
+            self::assertSame($next->getId(), $draft->getEmission()?->getId());
+            self::assertSame(25, $draft->getEmission()?->getDuree());
+            self::assertSame(60, $draft->getSlot()?->getDurationMinutes());
+            self::assertSame(30, $draft->getDurationMinutes());
+            self::assertSame($start->format('Y-m-d').' 14:30:00', $draft->getEndsAt()?->format('Y-m-d H:i:s'));
+        }
     }
 
 
@@ -4466,6 +4613,7 @@ class GridAssignmentServiceTest extends KernelTestCase
 
         // La règle demande une rediffusion supplémentaire.
         $rule->setHasAdditionalRebroadcast(true);
+        $emission->setDuree(52);
         $this->entityManager->flush();
 
         // Affectation de l'émission en R1.
@@ -4499,6 +4647,37 @@ class GridAssignmentServiceTest extends KernelTestCase
         self::assertSame(
             $emissionId,
             $pendingRebroadcasts[0]->getEmission()?->getId()
+        );
+
+        // Le parc propose cette attente à partir de la semaine suivant R3.
+        $drafts = $this->entityManager->getRepository(DiffusionDraft::class);
+        $regular = $drafts->findForPoolByGroupKeys([$expectedGroupKey]);
+        $visible = static::getContainer()->get(RegularPendingVisibility::class)->filter(
+            $pendingRebroadcasts,
+            new \DateTimeImmutable('2099-08-25 00:00:00', new \DateTimeZone('Europe/Paris')),
+            [$expectedGroupKey => $regular],
+            []
+        );
+        self::assertSame($pendingRebroadcasts, $visible);
+        $start = new \DateTimeImmutable('2099-08-26 16:00:00');
+        $placed = static::getContainer()->get(RegularRebroadcastPlacementService::class)->place($visible[0], $start);
+        $placedId = $placed->getId();
+        $this->clearEntityManager();
+
+        self::assertCount(0, $this->entityManager->getRepository(PendingRebroadcast::class)
+            ->findBy(['assignmentGroupKey' => $expectedGroupKey]));
+        self::assertCount(4, $drafts->findByAssignmentGroupKey($expectedGroupKey));
+        $extra = $drafts->find($placedId);
+        self::assertInstanceOf(DiffusionDraft::class, $extra);
+        self::assertSame(DiffusionDraft::TYPE_MANUAL_REBROADCAST, $extra->getDraftType());
+        self::assertSame(4, $extra->getNombreDiffusion());
+        self::assertSame($expectedGroupKey, $extra->getAssignmentGroupKey());
+        self::assertSame($emissionId, $extra->getEmission()?->getId());
+        self::assertSame(52, $extra->getEmission()?->getDuree());
+        self::assertEquals($start, $extra->getHoraireDiffusion());
+        self::assertSame(
+            [60, '2099-08-26 17:00:00'],
+            [$extra->getDurationMinutes(), $extra->getEndsAt()?->format('Y-m-d H:i:s')]
         );
     }
 
@@ -4648,8 +4827,8 @@ class GridAssignmentServiceTest extends KernelTestCase
         $rank1Slot = $fixture['slots'][1];
         $selectedDate = $fixture['dates'][1];
 
-        $emissionA = $fixture['originalEmission'];
-        $emissionB = $fixture['replacementEmission'];
+        $emissionA = $fixture['originalEmission']->setDuree(45);
+        $emissionB = $fixture['replacementEmission']->setDuree(110);
 
         $rule = $rank1Slot->getRule();
 
@@ -4707,11 +4886,11 @@ class GridAssignmentServiceTest extends KernelTestCase
      *
      * R3 : 18 août 2099 à 14 h.
      *
-     * On place la rediffusion supplémentaire le lendemain,
+     * On place la rediffusion supplémentaire la semaine suivante,
      * à 18 h, après toutes les diffusions régulières.
      */
         $manualStartsAt = new \DateTimeImmutable(
-            '2099-08-19 18:00:00'
+            '2099-08-26 18:00:00'
         );
 
         $manualDraft = $placementService->place(
@@ -4740,6 +4919,8 @@ class GridAssignmentServiceTest extends KernelTestCase
         $manualRank = $manualDraft->getNombreDiffusion();
 
         self::assertNotNull($manualDraftId);
+        self::assertSame(45, $manualDraft->getDurationMinutes());
+        self::assertSame('2099-08-26 18:45:00', $manualDraft->getEndsAt()?->format('Y-m-d H:i:s'));
 
         // Le Pending a été consommé lors du placement.
         self::assertCount(
@@ -4822,12 +5003,20 @@ class GridAssignmentServiceTest extends KernelTestCase
         );
 
         self::assertCount(4, $groupDrafts);
+        self::assertSame(45, $this->entityManager->find(Emission::class, $emissionAId)?->getDuree());
+        self::assertSame(110, $manualDraftAfter->getEmission()?->getDuree());
 
         foreach ($groupDrafts as $draft) {
             self::assertSame(
                 $emissionBId,
                 $draft->getEmission()?->getId()
             );
+            if ($draft->getId() !== $manualDraftId) {
+                self::assertSame(DiffusionDraft::TYPE_REGULAR, $draft->getDraftType());
+                self::assertSame(60, $draft->getSlot()?->getDurationMinutes());
+                self::assertSame(120, $draft->getDurationMinutes());
+                self::assertSame('16:00:00', $draft->getEndsAt()?->format('H:i:s'));
+            }
         }
 
         /*
@@ -4843,6 +5032,10 @@ class GridAssignmentServiceTest extends KernelTestCase
             $pendingRepository->findBy([
                 'assignmentGroupKey' => $assignmentGroupKey,
             ])
+        );
+        self::assertSame(
+            [120, '2099-08-26 20:00:00'],
+            [$manualDraftAfter->getDurationMinutes(), $manualDraftAfter->getEndsAt()?->format('Y-m-d H:i:s')]
         );
     }
 
@@ -6395,6 +6588,12 @@ class GridAssignmentServiceTest extends KernelTestCase
 
         self::assertSame(1, $firstAfter->getNombreDiffusion());
         self::assertSame(2, $rebroadcastAfter->getNombreDiffusion());
+        foreach ([$firstAfter, $rebroadcastAfter] as $restored) {
+            self::assertSame(60, $restored->getSlot()?->getDurationMinutes());
+            self::assertSame(45, $restored->getDurationMinutes());
+        }
+        self::assertSame('2099-08-04 14:45:00', $firstAfter->getEndsAt()?->format('Y-m-d H:i:s'));
+        self::assertSame('2099-08-06 20:45:00', $rebroadcastAfter->getEndsAt()?->format('Y-m-d H:i:s'));
 
         // Aucun doublon dans le groupe.
         self::assertCount(

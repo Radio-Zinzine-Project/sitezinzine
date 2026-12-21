@@ -243,8 +243,8 @@ class GridConflictDetectorTest extends TestCase
                 'ruleDisplayName' => 'Règle 1',
                 'categoryTitle' => 'Musique',
                 'broadcastRank' => 1,
-                'startsAt' => '2026-09-06 19:00:00',
-                'endsAt' => '2026-09-06 21:00:00',
+                'startsAt' => '2026-09-18 11:00:00',
+                'endsAt' => '2026-09-18 13:00:00',
                 'duration' => 120,
             ],
             [
@@ -255,15 +255,31 @@ class GridConflictDetectorTest extends TestCase
                 'ruleDisplayName' => 'Règle 2',
                 'categoryTitle' => 'Actualités',
                 'broadcastRank' => 2,
-                'startsAt' => '2026-09-06 20:00:00',
-                'endsAt' => '2026-09-06 22:00:00',
-                'duration' => 120,
+                'originalStartsAt' => '2026-09-17 14:00:00',
+                'startsAt' => '2026-09-18 12:00:00',
+                'endsAt' => '2026-09-18 13:30:00',
+                'duration' => 90,
                 'isProjectedOverride' => true,
                 'projectionType' => 'reschedule',
             ],
         ];
 
-        $result = $this->detector->detectForDay($segments);
+        // Seule la destination du segment 2 atteint ces rediffusions du même groupe.
+        // Le doublon et la superposition éprouvent le détecteur, sans simuler un placement.
+        $common = [
+            'draftType' => 'manual_rebroadcast', 'emissionId' => 50, 'assignmentGroupKey' => 'groupe_50',
+            'title' => 'Journal', 'categoryTitle' => 'Actualités', 'duration' => 30,
+        ];
+        $first = $common + [
+            'id' => 30, 'broadcastRank' => 2,
+            'startsAt' => '2026-09-18 13:00:00', 'endsAt' => '2026-09-18 13:30:00',
+        ];
+        $second = $common + [
+            'id' => 31, 'broadcastRank' => 3,
+            'startsAt' => '2026-09-18 13:15:00', 'endsAt' => '2026-09-18 13:45:00',
+        ];
+        $manuals = [3 => [$first, $first, $second]];
+        $result = $this->detector->detectForWeek([3 => $segments], $manuals, 'draft')[3];
 
         self::assertCount(1, $result[0]['conflictWith']);
 
@@ -276,10 +292,38 @@ class GridConflictDetectorTest extends TestCase
         self::assertSame('Règle 2', $reference['ruleDisplayName']);
         self::assertSame('Actualités', $reference['categoryTitle']);
         self::assertSame(2, $reference['broadcastRank']);
-        self::assertSame('2026-09-06 20:00:00', $reference['startsAt']);
-        self::assertSame('2026-09-06 22:00:00', $reference['endsAt']);
+        self::assertSame('2026-09-18 12:00:00', $reference['startsAt']);
+        self::assertSame('2026-09-18 13:30:00', $reference['endsAt']);
         self::assertTrue($reference['isProjectedOverride']);
         self::assertSame('reschedule', $reference['projectionType']);
+        self::assertArrayHasKey('originalStartsAt', $reference);
+        self::assertSame('2026-09-17 14:00:00', $reference['originalStartsAt']);
+
+        $moved = $this->findSegmentByKey($result, 'segment_2');
+        self::assertTrue($moved['hasConflict']);
+        self::assertSame('multiple', $moved['conflictType']);
+        self::assertSame('contained', $moved['conflictSeverity']);
+        self::assertSame(3, $moved['conflictCount']);
+        self::assertCount(3, $moved['conflictWith']);
+        $pairs = [];
+        foreach ($moved['conflictWith'] as $ref) {
+            $id = 'regular' === $ref['kind'] ? $ref['segmentKey'] : $ref['draftId'];
+            $pairs[$id] = [$ref['kind'], $ref['conflictType'], $ref['conflictSeverity']];
+        }
+        self::assertSame(['regular', 'rule_overlap', 'partial'], $pairs['segment_1']);
+        self::assertSame(['manual', 'regular_manual_overlap', 'contained'], $pairs[30]);
+        self::assertSame(['manual', 'regular_manual_overlap', 'partial'], $pairs[31]);
+
+        foreach ($manuals[3] as $manual) {
+            // Les manuelles ne se signalent pas entre elles.
+            self::assertSame(1, $manual['conflictCount']);
+            self::assertCount(1, $manual['conflictWith']);
+            $target = $manual['conflictWith'][0];
+            self::assertSame('regular', $target['kind']);
+            foreach (['segmentKey', 'slotId', 'originalStartsAt', 'startsAt', 'endsAt'] as $field) {
+                self::assertSame($reference[$field], $target[$field]);
+            }
+        }
     }
 
     public function testDetectForWeekProcessesEachDayIndependently(): void

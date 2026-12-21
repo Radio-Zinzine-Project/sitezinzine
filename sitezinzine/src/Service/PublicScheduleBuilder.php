@@ -211,7 +211,6 @@ final class PublicScheduleBuilder
         }
         foreach ($published as $index => $item) {
             $diffusion = $item['diffusion'];
-            $emission = $diffusion->getEmission();
             $endsAt = $this->toImmutableDate($diffusion->getEndsAt(), $radioTimezone);
             if (null === $endsAt && null === $diffusion->getDurationMinutes()
                 && isset($consumed[$index]) && !isset($withDraftLink[$index])) {
@@ -219,15 +218,9 @@ final class PublicScheduleBuilder
                 $endsAt = $occurrences[$consumed[$index]]['endsAt'];
             }
             $endsAt ??= $item['startsAt']->modify(sprintf('+%d minutes', $this->resolveDiffusionDuration($diffusion)));
-            $itemsByDay[$item['day']][] = [
-                'type' => 'diffusion',
-                'startsAt' => $item['startsAt'],
-                'endsAt' => $endsAt,
-                'emission' => $emission,
-                'category' => $emission->getCategorie(),
-                'diffusion' => $diffusion,
-                'isRegular' => isset($consumed[$index]),
-            ];
+            $itemsByDay[$item['day']][] = $this->diffusionItem(
+                $diffusion, $item['startsAt'], $endsAt, isset($consumed[$index])
+            );
         }
 
         /*
@@ -267,6 +260,145 @@ final class PublicScheduleBuilder
         ];
     }
 
+    public function buildPeriod(
+        \DateTimeImmutable $periodStart,
+        \DateTimeImmutable $currentPeriodStart,
+    ): array {
+        $period = PublicProgrammePeriod::containing($periodStart);
+        $current = PublicProgrammePeriod::containing($currentPeriodStart);
+        if ($period->start > $current->start) {
+            throw new \InvalidArgumentException('La période publique demandée est future.');
+        }
+
+        $days = [];
+        foreach ($period->dates() as $date) {
+            $key = $date->format('Y-m-d');
+            $days[$key] = ['date' => $date, 'key' => $key, 'items' => []];
+        }
+
+        if ($period->isHistorical($current)) {
+            $this->fillArchive($period, $days);
+        } else {
+            // Le premier lundi termine la semaine radio précédente.
+            $firstWeek = RadioWeek::start($period->start);
+            foreach ([$firstWeek, $firstWeek->modify('+7 days')] as $week) {
+                foreach ($this->build($week)['days'] as $day) {
+                    if (isset($days[$day['key']])) {
+                        $days[$day['key']] = $day;
+                    }
+                }
+            }
+        }
+
+        $this->addRebroadcasts($days);
+
+        return [
+            'startOfWeek' => $period->start,
+            'endOfWeek' => $period->endExclusive->modify('-1 day'),
+            'days' => array_values($days),
+        ];
+    }
+
+    private function addRebroadcasts(array &$days): void
+    {
+        $groups = [];
+        foreach ($days as $dayKey => $day) {
+            foreach ($day['items'] as $index => $item) {
+                $days[$dayKey]['items'][$index]['rebroadcasts'] = [];
+                $key = $item['diffusion']?->getAssignmentGroupKey();
+                if ($key !== null && trim($key) !== '') {
+                    // Le préfixe empêche PHP de convertir les clés numériques en entiers.
+                    $groups['g:' . $key] = $key;
+                }
+            }
+        }
+        if (!$groups) {
+            return;
+        }
+
+        $timezone = new \DateTimeZone('Europe/Paris');
+        $times = [];
+        foreach ($this->diffusionRepository->findRebroadcastCandidatesByGroupKeys(array_values($groups)) as $candidate) {
+            $group = 'g:' . $candidate->getAssignmentGroupKey();
+            if (!isset($groups[$group]) || !$candidate->isPublished()) {
+                continue;
+            }
+            $emissionId = $candidate->getEmission()?->getId();
+            $time = $this->toImmutableDate($candidate->getHoraireDiffusion(), $timezone);
+            if ($emissionId !== null && $time !== null) {
+                $times[$group][$emissionId][$time->format('Y-m-d H:i:s.u')] = $time;
+            }
+        }
+
+        // Partir des plus récentes pour s'arrêter dès le premier horaire non postérieur.
+        foreach ($times as $group => $emissions) {
+            foreach ($emissions as $emissionId => $list) {
+                krsort($times[$group][$emissionId], SORT_STRING);
+            }
+        }
+        foreach ($days as $dayKey => $day) {
+            foreach ($day['items'] as $index => $item) {
+                $group = 'g:' . $item['diffusion']?->getAssignmentGroupKey();
+                $emissionId = $item['emission']?->getId();
+                $later = [];
+                foreach ($times[$group][$emissionId] ?? [] as $time) {
+                    if ($time <= $item['startsAt']) {
+                        break;
+                    }
+                    $later[] = $time;
+                }
+                $days[$dayKey]['items'][$index]['rebroadcasts'] = array_reverse($later);
+            }
+        }
+    }
+
+    private function fillArchive(PublicProgrammePeriod $period, array &$days): void
+    {
+        $timezone = $period->start->getTimezone();
+        $seen = [];
+        // La requête renvoie les publications dans l'ordre des horaires civils.
+        foreach ($this->diffusionRepository->findPublishedByWeek($period->start, $period->endExclusive) as $diffusion) {
+            $startsAt = $this->toImmutableDate($diffusion->getHoraireDiffusion(), $timezone);
+            if (null === $startsAt || $startsAt < $period->start || $startsAt >= $period->endExclusive) {
+                continue;
+            }
+            $id = $diffusion->getId();
+            if (null !== $id) {
+                if (isset($seen[$id])) {
+                    continue;
+                }
+                $seen[$id] = true;
+            }
+
+            $endsAt = $this->toImmutableDate($diffusion->getEndsAt(), $timezone);
+            $minutes = $diffusion->getDurationMinutes();
+            if (null === $endsAt && null !== $minutes && $minutes > 0) {
+                $endsAt = $startsAt->modify(sprintf('+%d minutes', $minutes));
+            }
+            // Sans durée enregistrée, la fin historique reste inconnue.
+            $days[$startsAt->format('Y-m-d')]['items'][] = $this->diffusionItem($diffusion, $startsAt, $endsAt, false);
+        }
+    }
+
+    private function diffusionItem(
+        Diffusion $diffusion,
+        \DateTimeImmutable $startsAt,
+        ?\DateTimeImmutable $endsAt,
+        bool $isRegular,
+    ): array {
+        $emission = $diffusion->getEmission();
+
+        return [
+            'type' => 'diffusion',
+            'startsAt' => $startsAt,
+            'endsAt' => $endsAt,
+            'emission' => $emission,
+            'category' => $emission->getCategorie(),
+            'diffusion' => $diffusion,
+            'isRegular' => $isRegular,
+        ];
+    }
+
     private function getDayIndex(
         \DateTimeImmutable $startsAt,
         \DateTimeImmutable $start,
@@ -294,12 +426,13 @@ final class PublicScheduleBuilder
         mixed $value,
         \DateTimeZone $radioTimezone,
     ): ?\DateTimeImmutable {
-        if ($value instanceof \DateTimeImmutable) {
-            return $value;
-        }
-
         if ($value instanceof \DateTimeInterface) {
-            return \DateTimeImmutable::createFromInterface($value);
+            if ($value->getTimezone()->getName() === $radioTimezone->getName()) {
+                return $value instanceof \DateTimeImmutable ? $value : \DateTimeImmutable::createFromInterface($value);
+            }
+
+            // Les DATETIME de grille contiennent l'heure civile de Paris, même hydratés en UTC.
+            $value = $value->format('Y-m-d H:i:s');
         }
 
         if (is_string($value) && $value !== '') {

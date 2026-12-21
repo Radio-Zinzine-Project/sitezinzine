@@ -6,7 +6,9 @@ export default class extends Controller {
   static values = {
     enableTime: Boolean,
     dateFormat: String,
-    altFormat: String
+    altFormat: String,
+    minDate: String,
+    maxDate: String
   };
 
   connect() {
@@ -19,6 +21,8 @@ export default class extends Controller {
       dateFormat: this.dateFormatValue || 'Y-m-d',
       altInput: true,
       altFormat: this.altFormatValue || 'd/m/Y',
+      ...(this.minDateValue && { minDate: this.minDateValue }),
+      ...(this.maxDateValue && { maxDate: this.maxDateValue }),
       locale: French,
       allowInput: true
     });

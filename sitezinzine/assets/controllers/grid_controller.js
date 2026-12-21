@@ -647,7 +647,16 @@ export default class extends Controller {
   }
 
   async selectSlot(event) {
-    return sidebar.selectSlot(this, event)
+    const postit = event.currentTarget
+    // Les panneaux sont basculés avant les premiers chargements asynchrones.
+    // Sélectionner immédiatement pour ne pas rejouer un ancien clic après ces chargements.
+    let loading
+    if (postit.dataset.hasConflict === 'true') {
+      const manual = postit.dataset.isManualDraft === 'true'
+      if (manual && this.currentMode !== 'special') loading = this.showSpecialMode()
+      if (!manual && this.currentMode !== 'regular') this.showRegularMode()
+    }
+    await Promise.all([loading, sidebar.selectSlot(this, event)])
   }
 
   renderEmissions(data, options = {}) {
@@ -723,24 +732,24 @@ export default class extends Controller {
     await this.submitWeekReschedule('next')
   }
 
-  async submitWeekReschedule(direction) {
-    return arbitration.submitWeekReschedule.call(this, direction)
+  async selectConflictPostit(event) {
+    const item = this.getConflictItem(event.currentTarget.dataset.conflictIndex)
+    const matches = item ? Array.from(this.element.querySelectorAll('.schedule-grid .postit'))
+      .filter(node => conflicts.matchesConflictPostit(node, item)) : []
+
+    if (matches.length !== 1) {
+      alert('Occurrence de conflit introuvable ou ambiguë.')
+      return
+    }
+
+    await this.selectSlot({ currentTarget: matches[0] })
   }
 
-  async submitCustomReschedule() {
-    return arbitration.submitCustomReschedule.call(this)
-  }
-
-  async cancelOccurrence() {
-    return arbitration.cancelOccurrence.call(this)
-  }
-
-  async restoreOccurrence() {
-    return arbitration.restoreOccurrence.call(this)
-  }
-
-  async clearReschedule() {
-    return arbitration.clearReschedule.call(this)
+  canArbitrate(item) {
+    const data = this.selectedPostit?.dataset
+    return !this.isReadonly() && data?.isManualDraft !== 'true' && !data?.diffusionId &&
+      Boolean(data?.slotId) && (item === undefined ||
+        (item?.kind !== 'manual' && item?.sourceType !== 'diffusion' && Boolean(item?.slotId)))
   }
 
   getConflictItem(index) {
@@ -751,9 +760,9 @@ export default class extends Controller {
     const occurrences = this.buildConflictGroup(this.selectedPostit)
       .filter((item) => item.isSelectedOccurrence !== true)
 
-    const numericIndex = parseInt(index, 10)
+    const numericIndex = Number(index)
 
-    if (Number.isNaN(numericIndex)) {
+    if (!/^\d+$/.test(index) || !Number.isSafeInteger(numericIndex)) {
       return null
     }
 
@@ -787,6 +796,7 @@ export default class extends Controller {
       return
     }
 
+    if (!this.canArbitrate(item)) return
     const confirmed = window.confirm('Annuler cette occurrence en conflit ?')
     if (!confirmed) {
       return
@@ -796,10 +806,12 @@ export default class extends Controller {
   }
 
   async callConflictReschedule(item, direction) {
+    if (!item || !this.canArbitrate(item)) return
     return arbitration.callConflictReschedule.call(this, item, direction)
   }
 
   async callConflictCancel(item) {
+    if (!item || !this.canArbitrate(item)) return
     return arbitration.callConflictCancel.call(this, item)
   }
 
@@ -887,6 +899,7 @@ export default class extends Controller {
   }
 
   openRebroadcastModal() {
+    if (!sidebar.canAddManualRebroadcasts(this, this.selectedPostit)) return
     return drafts.openRebroadcastModal.call(this)
   }
 
@@ -956,7 +969,7 @@ export default class extends Controller {
   }
 
   async submitWeekReschedule(direction) {
-    if (this.isReadonly()) {
+    if (!this.canArbitrate()) {
       return
     }
 
@@ -964,7 +977,7 @@ export default class extends Controller {
   }
 
   async submitCustomReschedule() {
-    if (this.isReadonly()) {
+    if (!this.canArbitrate()) {
       return
     }
 
@@ -972,7 +985,7 @@ export default class extends Controller {
   }
 
   async cancelOccurrence() {
-    if (this.isReadonly()) {
+    if (!this.canArbitrate()) {
       return
     }
 
@@ -980,7 +993,7 @@ export default class extends Controller {
   }
 
   async restoreOccurrence() {
-    if (this.isReadonly()) {
+    if (!this.canArbitrate()) {
       return
     }
 
@@ -988,7 +1001,7 @@ export default class extends Controller {
   }
 
   async clearReschedule() {
-    if (this.isReadonly()) {
+    if (!this.canArbitrate()) {
       return
     }
 

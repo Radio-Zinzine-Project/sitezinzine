@@ -118,6 +118,10 @@ final class ProgrammationRuleMutationServiceTest extends KernelTestCase
     public function testPublishedDraftMovedInsideSameWeekUnpublishesWeekBeforeSynchronization(): void
     {
         $fixture = $this->createRegularGroup();
+        $fixture['emission']->setDuree(61);
+        foreach ([$fixture['rank1Draft'], $fixture['rank2Draft']] as $draft) {
+            $draft->setSchedule($draft->getHoraireDiffusion(), 75);
+        }
 
         $firstDiffusion = $this->publishDraft(
             $fixture['rank1Draft']
@@ -132,14 +136,14 @@ final class ProgrammationRuleMutationServiceTest extends KernelTestCase
         $rank2DraftId = $fixture['rank2Draft']->getId();
 
         /*
-         * Mercredi 09h -> mercredi 10h.
+         * Mercredi 09h -> mercredi 14h.
          *
          * Les deux horaires appartiennent à la même semaine radio.
          * La semaine doit être dévalidée une seule fois avant que le Draft
          * soit déplacé.
          */
         $fixture['rank2Slot']->setStartTime(
-            new \DateTimeImmutable('10:00:00')
+            new \DateTimeImmutable('14:00:00')
         );
 
         $result = $this->mutationService
@@ -168,11 +172,17 @@ final class ProgrammationRuleMutationServiceTest extends KernelTestCase
         );
 
         self::assertSame(
-            '2099-01-07 10:00:00',
+            '2099-01-07 14:00:00',
             $rank2Draft
                 ->getHoraireDiffusion()
                 ?->format('Y-m-d H:i:s')
         );
+        self::assertSame(75, $rank2Draft->getDurationMinutes());
+        self::assertSame('2099-01-07 15:15:00', $rank2Draft->getEndsAt()?->format('Y-m-d H:i:s'));
+        self::assertSame(61, $rank2Draft->getEmission()?->getDuree());
+        self::assertSame(60, $rank2Draft->getSlot()?->getDurationMinutes());
+        self::assertSame(2, $rank2Draft->getNombreDiffusion());
+        self::assertSame($fixture['groupKey'], $rank2Draft->getAssignmentGroupKey());
 
         self::assertSame(
             DiffusionDraft::STATUS_DRAFT,
@@ -475,6 +485,7 @@ final class ProgrammationRuleMutationServiceTest extends KernelTestCase
     public function testNoStructuralChangeDoesNotUnpublishPublishedWeek(): void
     {
         $fixture = $this->createRegularGroup();
+        $fixture['emission']->setDuree(52);
 
         $firstDiffusion = $this->publishDraft(
             $fixture['rank1Draft']
@@ -543,6 +554,43 @@ final class ProgrammationRuleMutationServiceTest extends KernelTestCase
             0,
             $result['synchronization']['invalidatedGroups']
         );
+
+        // Seule la réservation du rang 2 change volontairement après la sauvegarde témoin.
+        $draftId = $fixture['rank2Draft']->getId();
+        $draft = $this->draftRepository->find($draftId);
+        self::assertInstanceOf(DiffusionDraft::class, $draft);
+        $slot = $draft->getSlot();
+        self::assertInstanceOf(ProgrammationRuleSlot::class, $slot);
+        self::assertSame(60, $slot->getDurationMinutes());
+        $slot->setDurationMinutes(90);
+
+        $result = $this->mutationService->synchronizeAfterStructuralChange(
+            $slot->getRule(),
+            new \DateTimeImmutable('2099-01-01 00:00:00')
+        );
+        $this->entityManager->clear();
+
+        $draft = $this->draftRepository->find($draftId);
+        self::assertInstanceOf(DiffusionDraft::class, $draft);
+        self::assertSame($draftId, $draft->getId());
+        self::assertSame($fixture['rank2Slot']->getId(), $draft->getSlot()?->getId());
+        self::assertSame(90, $draft->getSlot()?->getDurationMinutes());
+        self::assertSame($fixture['emission']->getId(), $draft->getEmission()?->getId());
+        self::assertSame(52, $draft->getEmission()?->getDuree());
+        self::assertSame(2, $draft->getNombreDiffusion());
+        self::assertSame($fixture['groupKey'], $draft->getAssignmentGroupKey());
+        self::assertSame(60, $draft->getDurationMinutes());
+        self::assertSame('2099-01-07 09:00:00', $draft->getHoraireDiffusion()?->format('Y-m-d H:i:s'));
+        self::assertSame('2099-01-07 10:00:00', $draft->getEndsAt()?->format('Y-m-d H:i:s'));
+        self::assertSame(0, $result['synchronization']['movedRegularDrafts']);
+        self::assertSame(0, $result['synchronization']['invalidatedGroups']);
+        self::assertSame([], array_map(
+            static fn (\DateTimeImmutable $week): string => $week->format('Y-m-d'),
+            $result['unpublishedWeeks']
+        ));
+        self::assertSame($secondDiffusionId, $draft->getPublishedDiffusion()?->getId());
+        self::assertTrue($this->diffusionRepository->find($firstDiffusionId)->isPublished());
+        self::assertTrue($this->diffusionRepository->find($secondDiffusionId)->isPublished());
     }
 
     public function testPublishedDraftReplacementByUnpersistedIdenticalSlotUnpublishesWeek(): void
@@ -908,6 +956,10 @@ final class ProgrammationRuleMutationServiceTest extends KernelTestCase
     public function testAddingRegularRankIntoPublishedWeekUnpublishesDestinationWeekBeforeSynchronization(): void
     {
         $fixture = $this->createRegularGroup();
+        $fixture['emission']->setDuree(110);
+        foreach ([$fixture['rank1Draft'], $fixture['rank2Draft']] as $draft) {
+            $draft->setSchedule($draft->getHoraireDiffusion(), 120);
+        }
 
         /*
      * Le groupe de départ est publié dans la semaine radio
@@ -1011,28 +1063,6 @@ final class ProgrammationRuleMutationServiceTest extends KernelTestCase
             $reloadedSecondDiffusion
         );
 
-        self::assertTrue(
-            $reloadedFirstDiffusion->isPublished()
-        );
-
-        self::assertTrue(
-            $reloadedSecondDiffusion->isPublished()
-        );
-
-        /*
-     * Une seule semaine devait être dévalidée :
-     * celle du nouveau rang.
-     */
-        self::assertCount(
-            1,
-            $result['unpublishedWeeks']
-        );
-
-        self::assertSame(
-            '2099-01-13',
-            $result['unpublishedWeeks'][0]->format('Y-m-d')
-        );
-
         /*
      * Après dévalidation, le synchronizer doit créer
      * le Draft correspondant au nouveau rang 3.
@@ -1049,13 +1079,24 @@ final class ProgrammationRuleMutationServiceTest extends KernelTestCase
 
         $rank3Draft = null;
 
+        self::assertSame(0, $result['synchronization']['movedRegularDrafts']);
+        self::assertCount(3, $drafts);
         foreach ($drafts as $draft) {
+            $rank = $draft->getNombreDiffusion();
+            self::assertSame(120, $draft->getDurationMinutes());
+            self::assertSame(60, $draft->getSlot()?->getDurationMinutes());
+            self::assertSame(110, $draft->getEmission()?->getDuree());
+            self::assertSame($fixture['emission']->getId(), $draft->getEmission()?->getId());
+            if (1 === $rank || 2 === $rank) {
+                self::assertSame($fixture['rank' . $rank . 'Draft']->getId(), $draft->getId());
+                self::assertSame($fixture['rank' . $rank . 'Slot']->getId(), $draft->getSlot()?->getId());
+                self::assertEquals($fixture['rank' . $rank . 'Draft']->getHoraireDiffusion(), $draft->getHoraireDiffusion());
+            }
             if (
                 $draft instanceof DiffusionDraft
                 && 3 === $draft->getNombreDiffusion()
             ) {
                 $rank3Draft = $draft;
-                break;
             }
         }
 
@@ -1075,6 +1116,14 @@ final class ProgrammationRuleMutationServiceTest extends KernelTestCase
             DiffusionDraft::STATUS_DRAFT,
             $rank3Draft->getPublicationStatus()
         );
+
+        // Seule la destination du nouveau rang nécessite une dépublication.
+        self::assertSame(['2099-01-13'], array_map(
+            static fn (\DateTimeImmutable $week): string => $week->format('Y-m-d'),
+            $result['unpublishedWeeks']
+        ));
+        self::assertTrue($reloadedFirstDiffusion->isPublished());
+        self::assertTrue($reloadedSecondDiffusion->isPublished());
     }
 
     public function testRemovingPublishedRegularRankUnpublishesItsWeekBeforeSynchronization(): void

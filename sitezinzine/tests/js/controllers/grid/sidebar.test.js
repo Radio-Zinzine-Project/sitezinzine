@@ -1,6 +1,8 @@
 import { describe, expect, test, vi } from 'vitest'
 import * as sidebar from '../../../../assets/controllers/grid/sidebar'
-import { element, deferred, jsonResponse } from '../../support/dom'
+import * as conflicts from '../../../../assets/controllers/grid/conflicts'
+import GridController from '../../../../assets/controllers/grid_controller'
+import { element, deferred, flushDom, jsonResponse, mountController } from '../../support/dom'
 
 function selectionContext(readonly = false) {
     return {
@@ -264,10 +266,12 @@ function consultationContext(readonly = false) {
         specialEmptyStateTarget: element(), specialSidebarPanelTarget: element(),
         specialSlotSummaryTarget: element(), escapeHtml: value => String(value ?? ''),
         getStatusLabel: sidebar.getStatusLabel,
-        buildProjectionSummary: () => '', buildConflictSummary: () => '',
+        buildProjectionSummary: () => '',
+        buildConflictSummary: postit => conflicts.buildConflictSummary(conflicts, postit),
     })
     ctx.buildSlotSummary = (postit, title) => sidebar.buildSlotSummary(ctx, postit, title)
     ctx.buildSpecialSlotSummary = postit => sidebar.buildSpecialSlotSummary(ctx, postit)
+    ctx.specialSidebarPanelTarget.append(ctx.specialSlotSummaryTarget)
     ctx.loadLinkedDiffusions = vi.fn(() => sidebar.loadLinkedDiffusions.call(ctx))
     return ctx
 }
@@ -292,6 +296,23 @@ describe('Consultation exhaustive du groupe depuis la sidebar (RED)', () => {
             draftType: published ? 'validated_diffusion' : (manual ? 'manual_special' : 'regular'),
             assignedEmissionTitle: 'Émission du groupe', assignmentGroupKey: 'groupe_test',
         })
+        // Isoler le consommateur JS en fournissant les métadonnées que Twig omet actuellement.
+        if (manual) {
+            const regular = {
+                kind: 'regular', sourceType: published ? 'diffusion' : 'draft',
+                draftId: published ? null : 41, diffusionId: published ? 41 : null,
+                segmentKey: '10_projected_20260911120000', slotId: 10, ruleId: 1,
+                categoryTitle: 'Magazine régional', broadcastRank: 1,
+                originalStartsAt: '2026-09-10 14:00:00', isProjectedOverride: true, projectionType: 'reschedule',
+                startsAt: '2026-09-11 12:00:00', endsAt: '2026-09-11 13:30:00',
+                conflictType: 'regular_manual_overlap', conflictSeverity: 'partial',
+            }
+            Object.assign(postit.dataset, {
+                startsAt: '2026-09-11 13:15:00', endsAt: '2026-09-11 14:15:00',
+                hasConflict: 'true', conflictType: regular.conflictType, conflictSeverity: regular.conflictSeverity,
+                conflictCount: '1', conflictWith: JSON.stringify([regular]),
+            })
+        }
         const request = deferred()
         fetch.mockReturnValue(request.promise)
         const selection = sidebar.selectSlot(ctx, { currentTarget: postit })
@@ -318,6 +339,24 @@ describe('Consultation exhaustive du groupe depuis la sidebar (RED)', () => {
             else expect(url).toBe('/admin/grid-drafts/42/group')
         }
         if (published) expect(ctx.loadCandidatesForSelectedPostit).not.toHaveBeenCalled()
+        if (manual) {
+            expect(summary.textContent).toContain('Émission du groupe')
+            expect(ctx.loadCandidatesForSelectedPostit).not.toHaveBeenCalled()
+            const ref = conflicts.parseConflictWith(postit)[0]
+            expect(ref).toMatchObject({
+                slotId: 10, originalStartsAt: '2026-09-10 14:00:00',
+                startsAt: '2026-09-11 12:00:00', endsAt: '2026-09-11 13:30:00',
+            })
+            const add = summary.querySelector('[data-action="click->grid#openRebroadcastModal"]:enabled')
+            expect.soft(Boolean(add), 'Ajout de rediffusions ponctuelles disponible').toBe(!published)
+            expect(summary.querySelector('[data-action*="#cancelOccurrence"], [data-action*="#reschedule"]')).toBeNull()
+            expect.soft({
+                conflit: /conflit|chevauchement/i.test(panel.textContent),
+                régulière: panel.textContent.includes(ref.categoryTitle),
+                début: panel.textContent.includes('12:00'),
+                fin: panel.textContent.includes('13:30'),
+            }).toEqual({ conflit: true, régulière: true, début: true, fin: true })
+        }
     })
 
     test('deux sources sans relation et de même ID numérique gardent une identité HTTP différente', async () => {
@@ -383,5 +422,123 @@ describe('Consultation exhaustive du groupe depuis la sidebar (RED)', () => {
         expect(newPostit.dataset.assignmentGroupKey).toBe('nouveau')
         expect(ctx.slotSummaryTarget.textContent).not.toContain('Chargement')
         expect(ctx.slotSummaryTarget.querySelectorAll('.linked-diffusions small')).toHaveLength(3)
+    })
+})
+
+describe('RM17 — superposition totale', () => {
+    test.each([['brouillon', false], ['publication', true]])('%s — aller et retour depuis les cartes', async (_, published) => {
+        const shared = {
+            startsAt: '2026-09-11 12:00:00', endsAt: '2026-09-11 13:30:00',
+            conflictType: 'regular_manual_overlap', conflictSeverity: 'total', broadcastRank: 1,
+            sourceType: published ? 'diffusion' : 'draft',
+        }
+        const regular = {
+            ...shared, kind: 'regular', categoryTitle: 'Magazine régional', slotId: 42, ruleId: 1,
+            segmentKey: '42_projected_20260911120000', originalStartsAt: '2026-09-10 14:00:00',
+            isProjectedOverride: true, projectionType: 'reschedule',
+            draftId: published ? null : 41, diffusionId: published ? 41 : null,
+        }
+        const manual = {
+            ...shared, kind: 'manual', categoryTitle: 'Reportages', title: 'Les vendanges',
+            draftId: published ? null : 42, diffusionId: published ? 42 : null,
+            draftType: published ? 'validated_diffusion' : 'manual_special',
+        }
+        // Comme dans Twig, la source publiée conserve le marqueur manuel mais aucun draftId.
+        function postit(ref, other) {
+            const node = element({
+                startsAt: ref.startsAt, endsAt: ref.endsAt, categoryTitle: ref.categoryTitle,
+                broadcastRank: '1', draftId: ref.draftId ?? '', diffusionId: ref.diffusionId ?? '',
+                assignedEmissionTitle: ref.title ?? 'Le territoire', slotLocked: 'false', isBlocking: 'true',
+                hasConflict: 'true', conflictType: ref.conflictType, conflictSeverity: ref.conflictSeverity,
+                conflictCount: '1', conflictWith: JSON.stringify([other]), action: 'click->grid#selectSlot',
+                ...(ref.kind === 'manual'
+                    ? { isManualDraft: 'true', draftType: ref.draftType, assignmentGroupKey: 'manual_42', nombreDiffusion: '1' }
+                    : { slotId: ref.slotId, segmentKey: ref.segmentKey, originalStartsAt: ref.originalStartsAt,
+                        isProjectedOverride: 'true', projectionType: ref.projectionType, ruleId: ref.ruleId }),
+            })
+            node.className = 'postit postit--conflict'
+            node.draggable = ref.kind === 'regular'
+            return node.outerHTML
+        }
+        const { controller: grid, root } = await mountController('grid', GridController, `
+            <div data-controller="grid" data-grid-readonly-value="${published}" data-grid-week-start-value="2026-09-08">
+              <button data-grid-target="modeRegularBtn"></button><button data-grid-target="modeSpecialBtn"></button>
+              <aside class="sidebar">
+                <section data-grid-target="regularPanel">
+                  <div data-grid-target="emptyState"></div><div data-grid-target="sidebarPanel">
+                    <div data-grid-target="slotSummary"></div><div data-grid-target="arbitrationActions"></div>
+                    <div data-grid-target="slotActions"></div></div><div data-grid-target="emissionsList"></div>
+                </section>
+                <section data-grid-target="specialPanel">
+                  <button data-grid-target="specialShowAllBtn"></button><div data-grid-target="specialStatus"></div>
+                  <div data-grid-target="specialEmptyState"></div><div data-grid-target="specialSidebarPanel">
+                    <div data-grid-target="specialSlotSummary"></div></div><div data-grid-target="emissionsList"></div>
+                  <div data-grid-target="trashZone"></div>
+                </section>
+              </aside>
+              <div class="grid-area"><div class="schedule-grid" data-slot-minutes="15" data-slot-height="14"
+                data-day-slots="96" data-break-start="4" data-break-end="26" data-break-height="28">
+                <div class="day-col" data-grid-target="day" data-day-index="3">
+                  ${postit(regular, manual)}${postit(manual, regular)}
+                </div>
+              </div></div>
+            </div>`)
+        const [first, second] = root.querySelectorAll('.postit')
+        const groupUrl = id => `/admin/${published ? 'diffusions' : 'grid-drafts'}/${id}/group`
+        fetch.mockImplementation(async url => jsonResponse({
+            success: true, items: url === groupUrl(42) ? [{ label: 'Passage manuel', startsAt: manual.startsAt }] : [],
+        }))
+        const mutation = /#(arbitrate|reschedule|cancel|clearReschedule|submitCustom|toggleCustom|openRebroadcast|delete|move|remove)/i
+        function checkSelection(target, mode, panel) {
+            expect(grid.selectedPostit).toBe(target)
+            expect(grid.currentMode).toBe(mode)
+            expect(Array.from(root.querySelectorAll('.postit.is-selected'))).toEqual([target])
+            expect(panel.style.display).not.toBe('none')
+            expect(fetch.mock.calls.every(([, options]) => (options?.method ?? 'GET').toUpperCase() === 'GET')).toBe(true)
+            if (published) {
+                expect([first.draggable, second.draggable]).toEqual([false, false])
+                expect(Array.from(panel.querySelectorAll('[data-action]:not(:disabled)'))
+                    .filter(el => mutation.test(el.dataset.action))).toEqual([])
+                expect(fetch.mock.calls.some(([url]) => String(url).includes('/grid-drafts/'))).toBe(false)
+            }
+        }
+        async function selectOther(panel, ref) {
+            const card = Array.from(panel.querySelectorAll('.conflict-card'))
+                .find(el => el.textContent.includes(ref.categoryTitle))
+            expect(card, 'Carte de ' + ref.categoryTitle).toBeDefined()
+            const actions = Array.from(card.querySelectorAll('[data-action]:not(:disabled)'))
+            if (ref.kind === 'manual') {
+                expect.soft(actions.filter(el => mutation.test(el.dataset.action)).map(el => el.dataset.action)).toEqual([])
+            }
+            // Exercer le contrôle rendu, sans appeler de méthode de sélection hypothétique.
+            const control = [card, ...actions].find(el => el.dataset.action && !mutation.test(el.dataset.action))
+            expect(control, 'Accès depuis la carte de ' + ref.categoryTitle).toBeDefined()
+            control.click()
+            await flushDom()
+        }
+
+        first.click()
+        await flushDom()
+        checkSelection(first, 'regular', grid.regularPanelTarget)
+        expect(grid.regularPanelTarget.textContent).toContain(regular.categoryTitle)
+        expect(fetch.mock.calls.map(([url]) => url)).toContain(groupUrl(41))
+        await selectOther(grid.regularPanelTarget, manual)
+        checkSelection(second, 'special', grid.specialPanelTarget)
+        expect(grid.specialSlotSummaryTarget.textContent).toContain(manual.title)
+        expect(grid.specialSlotSummaryTarget.textContent).toContain('Passage manuel')
+        expect(fetch.mock.calls.map(([url]) => url)).toContain(groupUrl(42))
+        if (!published) {
+            expect(second.draggable).toBe(true)
+            expect(second.dataset.source).toBe('grid')
+            expect(grid.specialSlotSummaryTarget.querySelector('[data-action*="#openRebroadcastModal"]:enabled')).not.toBeNull()
+        }
+        await selectOther(grid.specialPanelTarget, regular)
+        checkSelection(first, 'regular', grid.regularPanelTarget)
+        expect(grid.regularPanelTarget.textContent).toContain(regular.categoryTitle)
+        expect(grid.regularPanelTarget.textContent).toContain(manual.categoryTitle)
+        expect(grid.selectedPostit.dataset.originalStartsAt).toBe(regular.originalStartsAt)
+        if (!published) {
+            expect(grid.arbitrationActionsTarget.querySelector('[data-action*="#clearReschedule"]:enabled')).not.toBeNull()
+        }
     })
 })

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Entity\Categories;
+use App\Entity\DiffusionDraft;
 use App\Entity\Emission;
 use App\Entity\GridSlotArbitration;
 use App\Entity\ProgrammationRuleSlot;
@@ -973,13 +974,14 @@ class GrilleController extends AbstractController
 
                 $targetEndsAt = $targetStartsAt->modify(sprintf('+%d minutes', $duration));
 
-                if (null !== $refusal = $this->rejectNocturnalDestination($targetStartsAt, $targetEndsAt)) {
-                    return $refusal;
-                }
                 $operationAction = $action;
             }
 
             $operations[] = [$slotToHandle, $linkedStartsAt, $linkedEndsAt, $operationAction, $targetStartsAt, $targetEndsAt];
+        }
+
+        if (null !== $refusal = $this->checkRescheduleDestinations($operations, $em)) {
+            return $refusal;
         }
 
         $this->applyRescheduleOperations($operations, $arbitrationGroupKey, $gridSlotArbitrationRepository, $em);
@@ -1180,13 +1182,14 @@ class GrilleController extends AbstractController
 
                 $targetEndsAt = $targetStartsAt->modify(sprintf('+%d minutes', $duration));
 
-                if (null !== $refusal = $this->rejectNocturnalDestination($targetStartsAt, $targetEndsAt)) {
-                    return $refusal;
-                }
                 $operationAction = GridSlotArbitration::ACTION_RESCHEDULE_CUSTOM;
             }
 
             $operations[] = [$slotToHandle, $linkedStartsAt, $linkedEndsAt, $operationAction, $targetStartsAt, $targetEndsAt];
+        }
+
+        if (null !== $refusal = $this->checkRescheduleDestinations($operations, $em)) {
+            return $refusal;
         }
 
         $this->applyRescheduleOperations($operations, $arbitrationGroupKey, $gridSlotArbitrationRepository, $em);
@@ -1199,6 +1202,50 @@ class GrilleController extends AbstractController
             'rescheduledStartsAt' => $rescheduledStartsAt->format('Y-m-d H:i:s'),
             'targetWeekStart' => $this->getRadioWeekStart($rescheduledStartsAt)->format('Y-m-d'),
         ]);
+    }
+
+    /**
+     * @param list<array{ProgrammationRuleSlot, \DateTimeImmutable, \DateTimeImmutable, string, ?\DateTimeImmutable, ?\DateTimeImmutable}> $operations
+     */
+    private function checkRescheduleDestinations(array $operations, EntityManagerInterface $em): ?JsonResponse
+    {
+        $pairs = [];
+        foreach ($operations as [$slot, $origin, , , $target]) {
+            if (null !== $target) {
+                $pairs[] = ['slotId' => $slot->getId(), 'startsAt' => $origin];
+            }
+        }
+        if ([] === $pairs) {
+            return null;
+        }
+
+        $drafts = $em->getRepository(DiffusionDraft::class)->findRegularDraftsBySlotAndStartsAtPairs($pairs);
+        $durations = [];
+        foreach ($drafts as $draft) {
+            $start = $draft->getHoraireDiffusion();
+            $duration = $draft->getDurationMinutes();
+            $end = $draft->getEndsAt();
+            // Comme dans la projection, ignorer les calendriers incomplets ou incohérents.
+            if (null === $start || null === $duration || $duration < 1 || null === $end
+                || $start->modify("+$duration minutes")->format('Y-m-d H:i:s') !== $end->format('Y-m-d H:i:s')
+            ) {
+                continue;
+            }
+            $durations[$draft->getSlot()->getId()][$start->format('Y-m-d H:i:s')] = $duration;
+        }
+
+        foreach ($operations as [$slot, $origin, , , $target, $reservedEnd]) {
+            if (null === $target || null === $reservedEnd) {
+                continue;
+            }
+            $duration = $durations[$slot->getId()][$origin->format('Y-m-d H:i:s')] ?? null;
+            $effectiveEnd = null === $duration ? $reservedEnd : $target->modify("+$duration minutes");
+            if (null !== $refusal = $this->rejectNocturnalDestination($target, $effectiveEnd)) {
+                return $refusal;
+            }
+        }
+
+        return null;
     }
 
     private function rejectNocturnalDestination(\DateTimeImmutable $start, \DateTimeImmutable $end): ?JsonResponse

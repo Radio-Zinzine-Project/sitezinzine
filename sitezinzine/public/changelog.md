@@ -114,6 +114,196 @@
 - Validation globale de la suite PHPUnit après nettoyage des caches Symfony DEV et TEST : 4 282 tests, 36 461 assertions, aucun échec ni erreur et quatre tests ignorés.
 - Validation globale de la suite Vitest : 423 tests réussis répartis sur 20 fichiers, sans échec.
 - Localisation française de TinyMCE 8.12.0 : intégration d'un dictionnaire local de 286 clés, suppression du recours au CDN linguistique, documentation des licences et de la provenance des traductions, validation des quatre configurations éditoriales et ajout de tests automatisés dédiés.
+### Adaptation des occupations des créneaux de programmation
+- Distinction entre la durée théorique de réservation d'un créneau régulier et la durée effective de l'émission affectée.
+- Adaptation de l'occupation du créneau à la durée réelle de l'émission, qu'elle soit supérieure ou inférieure à la durée initialement réservée.
+  - Arrondi de la durée d'occupation au quart d'heure supérieur.
+  - Conservation de la durée réelle renseignée dans la fiche de l'émission.
+  - Conservation de la durée théorique des règles de programmation.
+  - Application de la même durée d'occupation à la première diffusion et aux rediffusions associées.
+  - Prise en compte des rediffusions réparties sur plusieurs semaines radiophoniques.
+  - Restauration de la durée théorique de réservation lors du retrait de l'émission.
+- Harmonisation des occupations effectives dans les grilles en brouillon et les grilles publiées.
+- Prise en compte des durées effectives lors de la projection des occurrences déplacées et arbitrées.
+- Conservation de l'identité et de l'horaire d'origine des occurrences indépendamment de leur position effective dans la grille.
+- Fiabilisation de la représentation des occurrences annulées, déplacées et fantômes.
+### Détection et résolution des conflits de programmation
+- Déplacement de la détection finale des conflits après l'hydratation des occupations effectives de la grille.
+- Correction des contrôles de placement utilisant les durées théoriques au lieu des occupations effectives.
+  - Prise en compte des créneaux dont l'occupation a été raccourcie ou allongée.
+  - Prise en compte des occurrences déplacées après arbitrage.
+  - Conservation des contrôles complémentaires sur les brouillons et les programmations manuelles.
+  - Récupération groupée des occupations régulières sans ajout de requête individuelle par segment.
+- Ajout de la détection des conflits entre programmations régulières et manuelles.
+  - Introduction du type de conflit `regular_manual_overlap`.
+  - Signalement réciproque du chevauchement sur les deux programmations concernées.
+  - Qualification des chevauchements partiels, contenus et totaux.
+  - Gestion des conflits multiples impliquant plusieurs occurrences.
+  - Conservation des identités propres aux programmations régulières et manuelles.
+  - Exclusion des occurrences annulées et des positions d'origine devenues non bloquantes.
+- Harmonisation des références de conflit entre les modes brouillon et diffusion.
+- Amélioration de la consultation des conflits depuis la barre latérale de la grille.
+  - Navigation entre les occurrences directement en conflit.
+  - Accès aux post-it masqués par la superposition des programmations.
+  - Sélection de l'occurrence réelle correspondant à la référence de conflit.
+  - Conservation des mécanismes de résolution propres à chaque type de programmation.
+  - Conservation des confirmations et des mécanismes existants de suppression individuelle ou groupée.
+  - Conservation des restrictions de modification des grilles validées dans l'interface.
+  - Protection contre les sélections ambiguës ou les références d'occurrences introuvables.
+- Correction de l'affichage des indicateurs de conflit sur les programmations manuelles.
+- Harmonisation des conditions d'affichage et d'utilisation des actions d'ajout de rediffusions manuelles.
+### Cohérence des diffusions publiées
+- Fiabilisation de l'association entre les occurrences régulières et les diffusions publiées.
+  - Priorité donnée aux liaisons existantes entre les brouillons et les diffusions publiées.
+  - Prise en compte de l'identité du créneau, de l'horaire d'origine et de l'horaire effectif.
+  - Distinction entre les publications régulières et manuelles partageant un même horaire.
+  - Conservation des différentes diffusions publiées simultanément.
+  - Refus des associations ambiguës entre une publication et une occurrence régulière.
+  - Conservation des publications historiques dépourvues de brouillon associé.
+- Suppression du CRUD administratif historique des diffusions, devenu inutilisé.
+  - Suppression du contrôleur, du formulaire, des six templates et des deux fichiers de tests exclusivement associés à ce parcours.
+  - Conservation des fonctionnalités de consultation des groupes de diffusion.
+  - Conservation de l'historique des diffusions depuis les fiches administratives des émissions.
+  - Conservation des entités, repositories et services nécessaires à la grille, aux publications, aux exports et au programme public.
+  - Actualisation de la documentation d'architecture.
+### Refonte du programme public
+- Correction des décalages horaires liés à l'interprétation des dates civiles enregistrées en base de données.
+  - Normalisation des horaires dans le fuseau Europe/Paris.
+  - Conservation des composantes horaires civiles des diffusions enregistrées.
+  - Harmonisation de l'affichage des horaires entre le programme hebdomadaire et le programme quotidien.
+  - Prise en compte des horaires d'été et d'hiver.
+- Mise en place de périodes publiques de huit journées complètes, du lundi au lundi inclus.
+  - Conservation de la semaine radiophonique administrative du mardi au lundi.
+  - Navigation entre les périodes publiques par incréments de sept jours.
+  - Conservation des journées déjà écoulées dans la période actuelle.
+  - Affichage des diffusions régulières et manuelles effectivement publiées.
+  - Conservation des programmations génériques pour les créneaux réguliers sans affectation publiée.
+  - Exclusion des affectations non publiées du programme public.
+- Ajout de la consultation des archives du programme radiophonique.
+  - Accès aux périodes historiques jusqu'à la semaine civile contenant la plus ancienne diffusion publiée disponible.
+  - Affichage exclusif des diffusions historiques effectivement enregistrées et publiées.
+  - Absence de reconstruction des anciennes programmations à partir des règles actuelles.
+  - Conservation des diffusions historiques partageant un même horaire.
+  - Conservation des informations historiques disponibles.
+  - Conservation d'une heure de fin indéterminée lorsque ni l'heure de fin ni la durée historique ne sont renseignées de manière exploitable.
+  - Conservation des périodes historiques entièrement vides avec affichage d'un message explicite.
+- Ajout des contrôles de navigation dans le programme public.
+  - Navigation vers les périodes précédentes et suivantes autorisées.
+  - Retour direct vers la période actuelle.
+  - Sélection d'une date depuis un calendrier Flatpickr.
+  - Rattachement de la date sélectionnée au lundi de sa semaine civile.
+  - Gestion du lundi partagé entre deux périodes consécutives.
+  - Limitation de la navigation aux périodes actuelles et historiques.
+  - Validation côté serveur des dates et des bornes de consultation.
+  - Redirection vers la période actuelle en cas de date invalide, inexistante ou hors limites.
+- Correction du positionnement des ancres journalières lors de la navigation avec Turbo.
+  - Suppression du défilement fluide local incompatible avec le positionnement des ancres.
+  - Vérification du positionnement des huit journées sur ordinateur et mobile.
+  - Conservation de la lecture du flux radio lors des parcours de navigation vérifiés.
+### Thèmes et fiches publiques des émissions
+- Ajout de l'affichage du thème des émissions publiées dans le programme actuel et les archives.
+  - Affichage du thème uniquement lorsqu'il est renseigné.
+  - Absence de thème artificiel pour les programmations génériques.
+  - Chargement anticipé des thèmes lors de la récupération des diffusions publiées.
+- Conservation dans le programme public des diffusions associées aux émissions supprimées logiquement.
+  - Conservation du titre, de la catégorie, du thème et des autres informations disponibles.
+  - Affichage de la mention « Émission supprimée ».
+  - Suppression du lien vers la fiche publique de l'émission supprimée.
+- Correction de l'accès aux fiches publiques des émissions actives dépourvues de thème.
+  - Suppression du refus de consultation lié à la seule absence de thème.
+  - Omission des informations et recommandations dépendant du thème lorsque celui-ci est absent.
+  - Conservation des informations éditoriales et des fonctionnalités indépendantes du thème.
+  - Conservation de la hiérarchie existante des images de remplacement.
+  - Absence d'attribution automatique d'un thème de substitution.
+- Protection des fiches publiques des émissions supprimées logiquement par une réponse HTTP 404, indépendamment de la présence d'un thème.
+- Conservation des mécanismes administratifs existants de consultation et de restauration des émissions supprimées.
+- Correction du titre HTML des fiches publiques des émissions.
+### Affichage des rediffusions dans le programme public
+- Ajout de l'affichage des passages ultérieurs associés à chaque diffusion publiée.
+  - Sélection exclusive des diffusions actuellement publiées.
+  - Vérification de l'égalité exacte de la clé de groupe d'affectation.
+  - Vérification de l'identité de l'émission associée.
+  - Sélection des passages strictement postérieurs à la diffusion consultée.
+  - Prise en compte des rediffusions situées en dehors de la période publique affichée.
+  - Conservation des rediffusions admissibles indépendamment de leur rang et de l'existence d'une preuve historique de validation manuelle.
+  - Exclusion des diffusions dépubliées et des groupes d'affectation inexploitables.
+  - Absence de reconstruction artificielle des groupes historiques.
+  - Exclusion des diffusions appartenant à une autre émission malgré une clé de groupe commune.
+  - Déduplication des horaires identiques dans les listes de rediffusions sans modification des données persistées.
+  - Conservation des publications individuelles partageant un même horaire.
+  - Conservation des rediffusions admissibles des émissions supprimées logiquement.
+- Ajout d'une recherche groupée des rediffusions pour l'ensemble des groupes exploitables de la période affichée.
+  - Absence de requête supplémentaire lorsque aucun groupe exploitable n'est présent.
+  - Vérification exacte des clés indépendamment des règles de comparaison de la collation MySQL.
+  - Indexation en mémoire des candidats par groupe, émission et horaire.
+  - Tri chronologique des passages ultérieurs.
+- Mise en place d'une présentation responsive des rediffusions.
+  - Affichage dans une colonne latérale sur ordinateur.
+  - Affichage sous le contenu principal sur mobile.
+  - Adaptation automatique du libellé au singulier ou au pluriel.
+  - Affichage des dates complètes et des horaires en français.
+  - Absence de bloc ou d'espace réservé lorsqu'aucune rediffusion admissible n'existe.
+  - Diminution progressive de la liste des rediffusions au fil des passages consultés.
+### Synchronisation des publications et du programme public
+- Vérification de la synchronisation du programme public après validation, dévalidation et revalidation manuelles des grilles.
+- Consolidation du comportement de republication automatique lors de la propagation d'une affectation vers une semaine déjà validée.
+  - Conservation de l'état de validation manuelle de la semaine indirectement affectée.
+  - Conservation de sa révision manuelle de validation.
+  - Actualisation de la révision exportable lorsque le contenu exportable change.
+  - Conservation de l'identifiant de la diffusion, de son groupe d'affectation et de sa liaison avec le brouillon.
+  - Conservation de l'horaire de diffusion.
+  - Maintien en brouillon de la semaine source non validée.
+  - Vérification automatisée de l'actualisation du programme public après republication.
+### Optimisation technique
+- Récupération groupée des occupations régulières nécessaires aux projections et aux contrôles de placement.
+- Réutilisation des occupations déjà hydratées pour la détection finale des conflits.
+- Limitation des recherches historiques à la période publique consultée, sans chargement intégral des archives.
+- Composition de la période publique actuelle à partir des deux semaines radiophoniques nécessaires, sans duplication de la logique de construction hebdomadaire.
+- Chargement anticipé des thèmes afin d'éviter les requêtes individuelles supplémentaires lors de leur consultation.
+- Recherche groupée des rediffusions et indexation des résultats en mémoire.
+- Vérification MySQL de l'absence de requête de recherche des rediffusions sans groupe exploitable, de l'exécution d'une seule requête groupée et de l'absence de requête supplémentaire pour la lecture des informations nécessaires.
+- Vérification MySQL de l'absence de requête supplémentaire lors de la consultation du nom d'un thème chargé par anticipation.
+### Tests et consolidation de la programmation radiophonique
+- Renforcement des tests unitaires et d'intégration relatifs aux occupations effectives des créneaux réguliers.
+  - Adaptation des durées et restauration des réservations théoriques.
+  - Propagation des occupations vers les rediffusions.
+  - Projection des occurrences déplacées et arbitrées.
+  - Conservation des identités et des horaires d'origine.
+- Validation ciblée de la détection des conflits après hydratation : 49 tests réussis, 389 assertions, aucun échec ni erreur.
+- Validation ciblée des contrôles de placement : 21 tests réussis, 120 assertions, aucun échec ni erreur.
+- Consolidation backend des conflits mixtes : 51 configurations réussies, 548 assertions, aucun échec ni erreur.
+- Validation de 139 configurations de tests JavaScript relatives à la consultation des conflits, à la sélection des occurrences et aux mécanismes de résolution.
+- Vérification du rendu Twig réel de la grille : 1 test, 168 assertions, avec contrôle des identités et des références de conflit.
+- Consolidation des identités des publications et des références de conflit : 122 configurations réussies, 783 assertions PHPUnit, aucun échec ni erreur.
+- Validation ciblée des fonctionnalités conservées après suppression du CRUD historique des diffusions : 59 tests réussis, 364 assertions, aucun échec ni erreur.
+- Validation ciblée de la correction des horaires civils : 47 tests réussis, 267 assertions, aucun échec ni erreur.
+- Renforcement des tests de construction des périodes publiques, de navigation historique, de sélection des dates et de contrôle des bornes.
+- Validation ciblée de l'affichage des thèmes et des fonctionnalités utilisant les repositories concernés : 133 configurations réussies, 1 140 assertions, aucun échec ni erreur.
+- Validation ciblée des fiches publiques avec ou sans thème et des émissions supprimées : 26 configurations réussies, 214 assertions, aucun échec ni erreur.
+- Validation complémentaire des services de mutation et de synchronisation des programmations : 5 tests d'intégration réussis, 76 assertions, aucun échec ni erreur.
+- Validation ciblée de la sélection des rediffusions : 79 configurations réussies, 573 assertions, aucun échec ni erreur.
+- Validation du rendu Twig des rediffusions : 16 configurations réussies, 173 assertions, aucun échec ni erreur.
+- Renforcement de la couverture des archives historiques sans durée ni heure de fin renseignées.
+- Consolidation du scénario de republication automatique avec les véritables services de validation, d'affectation, de publication et de construction du programme public : 1 test d'intégration MySQL réussi, 51 assertions, aucun échec ni erreur.
+- Vérification de l'intégrité des modifications apportées aux tests par comparaison des empreintes SHA-256 et des tokens PHP, sans perte de couverture existante.
+- Consolidation finale de `PublicScheduleBuilderTest` : 34 tests réussis, 183 assertions, aucun échec ni erreur, en 0,699 seconde et 10 Mo de mémoire.
+- Maîtrise du coût des dernières consolidations par enrichissement des tests existants, réutilisation des fixtures et limitation des démarrages du kernel Symfony.
+- Validation manuelle en environnement de développement.
+  - Vérification de l'adaptation des occupations et de la restauration des réservations.
+  - Vérification de la détection des conflits mixtes et des conflits multiples.
+  - Vérification de la navigation entre les occurrences en conflit.
+  - Vérification des déplacements et des suppressions de programmations manuelles.
+  - Vérification de la conservation des autres conflits non résolus.
+  - Vérification des restrictions de modification des grilles validées dans l'interface.
+  - Vérification de la consultation des groupes publiés réguliers et manuels.
+  - Vérification de l'historique administratif des diffusions.
+  - Vérification de la synchronisation du programme public après validation et revalidation manuelles.
+  - Vérification des horaires, des périodes publiques, des archives, du calendrier et des ancres journalières.
+  - Vérification de l'affichage des thèmes et des fiches publiques actives.
+  - Vérification du retour HTTP 404 pour une émission supprimée.
+  - Vérification de l'affichage des rediffusions simples et multiples sur ordinateur et mobile.
+  - Vérification de la disparition progressive des rediffusions au fil des passages.
+- Clôture et validation des lots 1 à 5 du chantier d'adaptation des occupations et de fiabilisation des conflits de programmation.
 
 
 ## [1.0.138] - 2026-12-01

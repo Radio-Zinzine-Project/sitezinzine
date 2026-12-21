@@ -6,6 +6,7 @@ namespace App\Service;
 
 use SortDirection;
 
+use App\Entity\Diffusion;
 use App\Entity\DiffusionDraft;
 use App\Entity\Emission;
 use App\Entity\ProgrammationRuleSlot;
@@ -39,18 +40,23 @@ final class GridViewBuilder
             $weekEnd
         );
 
-        $daySegments = $this->gridConflictDetector->detectForWeek($daySegments);
-
         $hydratedGrid = $hasValidatedWeek
             ? $this->hydrateDiffusionGrid($daySegments, $weekStart, $weekEnd)
             : $this->hydrateDraftGrid($daySegments, $weekStart, $weekEnd);
 
+        $mode = $hasValidatedWeek ? 'diffusion' : 'draft';
+        $daySegments = $this->gridConflictDetector->detectForWeek(
+            $hydratedGrid['daySegments'],
+            $hydratedGrid['manualDraftsByDay'],
+            $mode
+        );
+
         return [
-            'daySegments' => $hydratedGrid['daySegments'],
+            'daySegments' => $daySegments,
             'manualDraftsByDay' => $hydratedGrid['manualDraftsByDay'],
             'specialCategories' => $this->findSpecialCategories(),
             'hasValidatedWeek' => $hasValidatedWeek,
-            'gridMode' => $hasValidatedWeek ? 'diffusion' : 'draft',
+            'gridMode' => $mode,
         ];
     }
 
@@ -145,7 +151,7 @@ final class GridViewBuilder
                 'startIndex' => $startIndex,
                 'duration' => $duration,
                 'startsAt' => $startsAt->format('Y-m-d H:i:s'),
-                'endsAt' => $draft->getEndsAt()?->format('Y-m-d H:i:s'),
+                'endsAt' => $this->manualEnd($startsAt, $draft->getEndsAt(), $duration),
                 'title' => $draft->getEmission()?->getTitre() ?? 'Émission',
                 'categoryTitle' => $draft->getEmission()?->getCategorie()?->getTitre() ?? 'Hors règle',
                 'categorySlug' => $draft->getEmission()?->getCategorie()?->getSlug() ?? '',
@@ -215,6 +221,7 @@ final class GridViewBuilder
                 if ($emission instanceof Emission) {
                     $seg['assigned'] = true;
                     $seg['draftId'] = $draft->getId();
+                    $this->applyRegularSchedule($seg, $draft);
 
                     $seg['emissionId'] = $emission->getId();
                     $seg['emissionTitle'] = $emission->getTitre();
@@ -265,12 +272,12 @@ final class GridViewBuilder
                 continue;
             }
 
-            $key = $startsAt->format('Y-m-d H:i:s');
-            $diffusionIndex[$key] = $diffusion;
+            $diffusionIndex[$diffusion->getId()] = $diffusion;
         }
 
-        foreach ($daySegments as &$segments) {
-            foreach ($segments as &$seg) {
+        $matches = $this->matchPublishedDiffusions($diffusionIndex, $daySegments);
+        foreach ($daySegments as $day => &$segments) {
+            foreach ($segments as $index => &$seg) {
                 $seg['assigned'] = false;
                 $seg['emissionId'] = null;
                 $seg['emissionTitle'] = null;
@@ -289,39 +296,12 @@ final class GridViewBuilder
                 $seg['hasCoveredGhost'] = false;
                 $seg['coveredGhost'] = null;
 
-                /*
-                * En mode diffusion, les émissions sont publiées
-                * à leur horaire effectif après arbitrage.
-                *
-                * Contrairement aux DiffusionDraft, qui conservent
-                * leur horaire d'origine, les Diffusion doivent donc
-                * être recherchées à la destination du segment.
-                */
-                $startsAt = $seg['startsAt'] ?? null;
-
-                if (!$startsAt) {
+                $id = $matches[$day][$index] ?? null;
+                if (null === $id) {
                     continue;
                 }
 
-                if (
-                    ($seg['isBlocking'] ?? true) === false
-                    || ($seg['isCancelled'] ?? false) === true
-                    || ($seg['isRescheduledOrigin'] ?? false) === true
-                ) {
-                    continue;
-                }
-
-                $startsAtDate = $startsAt instanceof \DateTimeInterface
-                    ? \DateTimeImmutable::createFromInterface($startsAt)
-                    : new \DateTimeImmutable((string) $startsAt);
-
-                $key = $startsAtDate->format('Y-m-d H:i:s');
-
-                if (!isset($diffusionIndex[$key])) {
-                    continue;
-                }
-
-                $diffusion = $diffusionIndex[$key];
+                $diffusion = $diffusionIndex[$id];
                 $emission = $diffusion->getEmission();
 
                 if (!$emission instanceof Emission) {
@@ -351,7 +331,8 @@ final class GridViewBuilder
                 $seg['isReadonly'] = true;
                 $seg['sourceType'] = 'diffusion';
 
-                unset($diffusionIndex[$key]);
+                $this->applyRegularSchedule($seg, $diffusion);
+                unset($diffusionIndex[$id]);
             }
         }
         unset($segments, $seg);
@@ -540,7 +521,7 @@ final class GridViewBuilder
                 'startIndex' => $startIndex,
                 'duration' => $duration,
                 'startsAt' => $startsAt->format('Y-m-d H:i:s'),
-                'endsAt' => $diffusion->getEndsAt()?->format('Y-m-d H:i:s'),
+                'endsAt' => $this->manualEnd($startsAt, $diffusion->getEndsAt(), $duration),
                 'title' => $diffusion->getEmission()?->getTitre() ?? 'Émission',
                 'categoryTitle' => $diffusion->getEmission()?->getCategorie()?->getTitre() ?? 'Hors règle',
                 'categorySlug' => $diffusion->getEmission()?->getCategorie()?->getSlug() ?? '',
@@ -574,6 +555,127 @@ final class GridViewBuilder
             'daySegments' => $daySegments,
             'manualDraftsByDay' => $manualDiffusionsByDay,
         ];
+    }
+
+    /**
+     * @param array<int, Diffusion> $diffusions
+     * @return array<int, array<int, int>> Identifiants par jour et position du segment.
+     */
+    private function matchPublishedDiffusions(array $diffusions, array $daySegments): array
+    {
+        if ([] === $diffusions) {
+            return [];
+        }
+
+        $links = [];
+        foreach ($this->draftRepository->findByPublishedDiffusionIds(array_keys($diffusions)) as $draft) {
+            $links[$draft->getPublishedDiffusion()->getId()][] = $draft;
+        }
+
+        $candidates = [];
+        foreach ($diffusions as $id => $diffusion) {
+            $time = $diffusion->getHoraireDiffusion()->format('Y-m-d H:i:s');
+            $drafts = $links[$id] ?? [];
+            if ([] === $drafts) {
+                // Seules les publications sans draft sont candidates par horaire seul.
+                $candidates[$time][] = $id;
+                continue;
+            }
+
+            if (1 !== count($drafts) || !$drafts[0]->isRegular()) {
+                continue;
+            }
+
+            $draft = $drafts[0];
+            $origin = $this->buildDraftKey($draft->getSlot()?->getId(), $draft->getHoraireDiffusion());
+            if (null !== $origin) {
+                $candidates[$origin . '|' . $time][] = $id;
+            }
+        }
+
+        $targets = [];
+        foreach ($daySegments as $day => $segments) {
+            foreach ($segments as $index => $seg) {
+                $start = $seg['startsAt'] ?? null;
+                if (!$start || false === ($seg['isBlocking'] ?? true)
+                    || true === ($seg['isCancelled'] ?? false)
+                    || true === ($seg['isRescheduledOrigin'] ?? false)
+                ) {
+                    continue;
+                }
+
+                $time = $start instanceof \DateTimeInterface ? $start->format('Y-m-d H:i:s') : $start;
+                $original = $seg['originalStartsAt'] ?? $start;
+                $origin = $this->buildDraftKey(
+                    $seg['slotId'] ?? null,
+                    $original instanceof \DateTimeInterface ? $original : new \DateTimeImmutable($original)
+                );
+                $key = $origin . '|' . $time;
+                if (!isset($candidates[$key])) {
+                    $key = $time;
+                }
+                if (isset($candidates[$key])) {
+                    $targets[$key][] = [$day, $index];
+                }
+            }
+        }
+
+        // Sans correspondance unique dans les deux sens, conserver la diffusion indépendante.
+        $matches = [];
+        foreach ($targets as $key => $positions) {
+            if (1 === count($positions) && 1 === count($candidates[$key])) {
+                [$day, $index] = $positions[0];
+                $matches[$day][$index] = $candidates[$key][0];
+            }
+        }
+
+        return $matches;
+    }
+
+    private function manualEnd(\DateTimeInterface $start, ?\DateTimeInterface $end, int $duration): string
+    {
+        $end ??= \DateTimeImmutable::createFromInterface($start)->modify("+$duration minutes");
+
+        return $end->format('Y-m-d H:i:s');
+    }
+
+    private function applyRegularSchedule(array &$segment, DiffusionDraft|Diffusion $assignment): void
+    {
+        $start = $segment['startsAt'] ?? null;
+        if (!is_string($start)) {
+            return;
+        }
+
+        // Le draft est indexé à l'origine, la diffusion à son horaire publié.
+        $storedStart = $assignment instanceof DiffusionDraft
+            ? ($segment['originalStartsAt'] ?? $start)
+            : $start;
+        $startsAt = $assignment->getHoraireDiffusion();
+        $duration = $assignment->getDurationMinutes();
+        $endsAt = $assignment->getEndsAt();
+        if (null === $startsAt || null === $duration || $duration < 1 || null === $endsAt
+            || $startsAt->format('Y-m-d H:i:s') !== $storedStart
+        ) {
+            return;
+        }
+
+        // Garder la réservation intacte si le calendrier enregistré est incohérent.
+        $expectedEnd = \DateTimeImmutable::createFromInterface($startsAt)->modify("+$duration minutes");
+        if ($expectedEnd->format('Y-m-d H:i:s') !== $endsAt->format('Y-m-d H:i:s')) {
+            return;
+        }
+
+        if ($storedStart !== $start) {
+            $destination = \DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $start, new \DateTimeZone('Europe/Paris'));
+            if (!$destination || $destination->format('Y-m-d H:i:s') !== $start) {
+                return;
+            }
+
+            $endsAt = $destination->modify("+$duration minutes");
+        }
+
+        $segment['duration'] = $duration;
+        $segment['endsAt'] = $endsAt->format('Y-m-d H:i:s');
     }
 
     private function getManualDraftDayIndex(
