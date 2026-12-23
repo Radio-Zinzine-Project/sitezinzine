@@ -58,15 +58,65 @@ describe('Candidats et affectations', () => {
         expect(ctx.renderPostitContent).not.toHaveBeenCalled()
     })
 
-    test('retirer une première diffusion prévient du retrait des rediffs et nettoie l’affectation', async () => {
+    test('retirer une première diffusion prévient du retrait des rediffs et recharge même sans propagation', async () => {
+        const navigation = mockNavigation()
         const ctx = context({ assignedEmissionTitle: 'A', assignedEmissionId: '42' })
         ctx.selectedPostit.classList.add('assigned'); window.confirm.mockReturnValue(true)
         fetch.mockResolvedValue(jsonResponse({ success: true, propagated: false }))
         await emissions.removeAssignment.call(ctx)
         expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('rediffusions liées'))
-        expect(ctx.selectedPostit.classList.contains('assigned')).toBe(false)
-        expect(ctx.selectedPostit.dataset.assignedEmissionId).toBe('')
-        expect(ctx.slotActionsTarget.style.display).toBe('none')
+        expect(fetch).toHaveBeenCalledOnce()
+        const [url, options] = fetch.mock.calls[0]
+        expect(url).toBe('/admin/grille/remove')
+        expect(options.method).toBe('POST')
+        expect(Object.fromEntries(options.body)).toEqual({ slotId: '12', startsAt: '2026-10-06 14:00:00' })
+        expect(ctx.saveScrollTarget).toHaveBeenCalledWith('2026-10-06 14:00:00')
+        expect(navigation.reload).toHaveBeenCalledOnce()
+        expect(ctx.renderPostitContent).not.toHaveBeenCalled()
+        expect(ctx.loadCandidatesForSelectedPostit).not.toHaveBeenCalled()
+    })
+
+    test('un retrait annulé ou refusé conserve la grille et sa position', async () => {
+        const navigation = mockNavigation()
+        const ctx = context({ assignedEmissionTitle: 'A', assignedEmissionId: '42' })
+        window.confirm.mockReturnValueOnce(false).mockReturnValueOnce(true)
+        await emissions.removeAssignment.call(ctx)
+        expect(fetch).not.toHaveBeenCalled()
+        fetch.mockResolvedValue(jsonResponse({ success: false, error: 'Retrait refusé' }, false))
+        await emissions.removeAssignment.call(ctx)
+        expect(window.alert).toHaveBeenCalledWith('Retrait refusé')
+        expect(ctx.selectedPostit.dataset.assignedEmissionId).toBe('42')
+        expect(ctx.saveScrollTarget).not.toHaveBeenCalled()
+        expect(navigation.reload).not.toHaveBeenCalled()
+    })
+
+    test('retirer le dernier conflit sans clé de groupe actualise la validation depuis le serveur', async () => {
+        const navigation = mockNavigation()
+        const ctx = context({ assignedEmissionId: '42', assignedEmissionTitle: 'Longue', hasConflict: 'true' })
+        const message = 'Des conflits doivent être résolus avant de pouvoir valider la semaine.'
+        document.body.innerHTML = `<div class="grid-publication-controls">
+            <form method="post" action="/admin/grille/2026-10-06/publish">
+                <button class="grid-publication-btn--publish" type="submit" disabled>Valider la semaine</button>
+            </form><p>${message}</p></div><div class="schedule-layout" data-controller="grid"></div>`
+        document.querySelector('.schedule-layout').append(ctx.selectedPostit)
+        const button = () => document.querySelector('.grid-publication-btn--publish')
+        expect(button().disabled).toBe(true)
+        window.confirm.mockReturnValue(true)
+        fetch.mockResolvedValue(jsonResponse({ success: true, propagated: false }))
+
+        await emissions.removeAssignment.call(ctx)
+
+        expect(fetch.mock.calls[0][0]).toBe('/admin/grille/remove')
+        expect(window.alert).not.toHaveBeenCalled()
+        // La réponse de retrait seule ne contient aucun diagnostic de la semaine.
+        // Une nouvelle page est contrôlée par GridPublicationControlsTest.
+        if (!navigation.reload.mock.calls.length) {
+            expect({
+                diagnosticActualisé: fetch.mock.calls.length > 1,
+                disabled: button().disabled,
+                message: document.body.textContent.includes(message),
+            }).toEqual({ diagnosticActualisé: true, disabled: false, message: false })
+        }
     })
 
     test('un refus serveur ne transforme pas une sélection en affectation', async () => {

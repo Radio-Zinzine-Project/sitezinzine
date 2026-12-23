@@ -32,6 +32,45 @@ final class GridViewBuilder
     {
         $hasValidatedWeek = $this->diffusionRepository->hasDiffusionsBetween($weekStart, $weekEnd);
 
+        $mode = $hasValidatedWeek ? 'diffusion' : 'draft';
+
+        $grid = $this->prepareOccupations($weekStart, $weekEnd, $mode);
+
+        return $grid + [
+            'hasOccupationConflicts' => $this->hasOccupationConflicts($grid['daySegments'], $grid['manualDraftsByDay']),
+            'specialCategories' => $this->findSpecialCategories(),
+            'hasValidatedWeek' => $hasValidatedWeek,
+            'gridMode' => $mode,
+        ];
+    }
+
+    public function hasDraftConflicts(\DateTimeImmutable $weekStart): bool
+    {
+        $grid = $this->prepareOccupations($weekStart, $weekStart->modify('+7 days'), 'draft');
+
+        return $this->hasOccupationConflicts($grid['daySegments'], $grid['manualDraftsByDay']);
+    }
+
+    private function hasOccupationConflicts(array $daySegments, array $manualDraftsByDay): bool
+    {
+        foreach ([$daySegments, $manualDraftsByDay] as $days) {
+            foreach ($days as $items) {
+                foreach ($items as $item) {
+                    if (!empty($item['hasConflict'])) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private function prepareOccupations(
+        \DateTimeImmutable $weekStart,
+        \DateTimeImmutable $weekEnd,
+        string $mode,
+    ): array {
         $daySegments = $this->programmationGridBuilder->buildForWeek($weekStart, $weekEnd);
 
         $daySegments = $this->gridOccurrenceProjectionService->applyForWeek(
@@ -40,11 +79,10 @@ final class GridViewBuilder
             $weekEnd
         );
 
-        $hydratedGrid = $hasValidatedWeek
+        $hydratedGrid = 'diffusion' === $mode
             ? $this->hydrateDiffusionGrid($daySegments, $weekStart, $weekEnd)
             : $this->hydrateDraftGrid($daySegments, $weekStart, $weekEnd);
 
-        $mode = $hasValidatedWeek ? 'diffusion' : 'draft';
         $daySegments = $this->gridConflictDetector->detectForWeek(
             $hydratedGrid['daySegments'],
             $hydratedGrid['manualDraftsByDay'],
@@ -54,9 +92,6 @@ final class GridViewBuilder
         return [
             'daySegments' => $daySegments,
             'manualDraftsByDay' => $hydratedGrid['manualDraftsByDay'],
-            'specialCategories' => $this->findSpecialCategories(),
-            'hasValidatedWeek' => $hasValidatedWeek,
-            'gridMode' => $mode,
         ];
     }
 

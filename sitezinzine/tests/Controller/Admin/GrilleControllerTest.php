@@ -26,6 +26,7 @@ use App\Service\GridPublicationService;
 use App\Service\GridUnpublicationService;
 use App\Service\GridViewBuilder;
 use App\Service\GridWeekValidation;
+use App\Service\GridManualValidationService;
 use App\Service\LiveEmissionCreator;
 use App\Service\ProgrammationGridBuilder;
 use App\Service\WeeklyAnnouncementPrintBuilder;
@@ -1654,11 +1655,6 @@ class GrilleControllerTest extends KernelTestCase
             ]
         );
 
-        /** @var GridPublicationService $publicationService */
-        $publicationService = static::getContainer()->get(
-            GridPublicationService::class
-        );
-
         $this->expectException(
             AccessDeniedException::class
         );
@@ -1666,8 +1662,7 @@ class GrilleControllerTest extends KernelTestCase
         $this->controller->publishWeek(
             '2026-09-15',
             $request,
-            $publicationService,
-            static::getContainer()->get(\App\Service\GridWeekValidation::class)
+            static::getContainer()->get(GridManualValidationService::class)
         );
     }
 
@@ -1691,11 +1686,6 @@ class GrilleControllerTest extends KernelTestCase
                 ->getValue()
         );
 
-        /** @var GridPublicationService $publicationService */
-        $publicationService = static::getContainer()->get(
-            GridPublicationService::class
-        );
-
         $this->expectException(
             NotFoundHttpException::class
         );
@@ -1703,8 +1693,7 @@ class GrilleControllerTest extends KernelTestCase
         $this->controller->publishWeek(
             'date-invalide',
             $request,
-            $publicationService,
-            static::getContainer()->get(\App\Service\GridWeekValidation::class)
+            static::getContainer()->get(GridManualValidationService::class)
         );
     }
 
@@ -5210,14 +5199,12 @@ class GrilleControllerTest extends KernelTestCase
         }
 
         $request = $this->weekActionRequest($action, '2026-09-17');
-        $method = $action . 'Week';
-
-        $response = $this->controller->$method(
-            '2026-09-17',
-            $request,
-            $service,
-            $this->weekValidationForAction(true)
-        );
+        $validation = $this->weekValidationForAction(true);
+        $response = 'publish' === $action
+            ? $this->controller->publishWeek('2026-09-17', $request, new GridManualValidationService(
+                $validation, $this->createGridViewBuilderForMode('draft'), $service
+            ))
+            : $this->controller->unpublishWeek('2026-09-17', $request, $service, $validation);
 
         self::assertTrue(
             $response->isRedirect('/admin/grille/2026-09-15')
@@ -5247,8 +5234,27 @@ class GrilleControllerTest extends KernelTestCase
     /** @dataProvider publicationActions */
     public function testPublicationActionsDisplayBusinessErrorWithoutWriting(string $action): void
     {
+        $this->assertPublicationRefusal($action, false);
+        if ('publish' === $action) {
+            $this->assertPublicationRefusal($action, true);
+        }
+    }
+
+    private function assertPublicationRefusal(string $action, bool $collision): void
+    {
         $drafts = $this->createMock(DiffusionDraftRepository::class);
         $diffusions = $this->createMock(DiffusionRepository::class);
+        if ($collision) {
+            // Isoler le contrat HTTP de la collision après un diagnostic d'occupation favorable.
+            $time = '2026-09-15 10:00:00';
+            $existing = (new \App\Entity\Diffusion())->setEmission($this->createEmission())
+                ->setNombreDiffusion(1)->setSchedule(new \DateTime($time), 30);
+            (new \ReflectionProperty($existing, 'id'))->setValue($existing, 101);
+            $owner = $this->publicationDraft($time)->setPublishedDiffusion($existing);
+            (new \ReflectionProperty($owner, 'id'))->setValue($owner, 1);
+            $drafts->method('findPublishableByWeek')->willReturn([$owner, $this->publicationDraft($time)]);
+            $diffusions->method('findByWeek')->willReturn([$existing]);
+        }
         $arbitrations = $this->createMock(GridSlotArbitrationRepository::class);
 
         $arbitrations
@@ -5302,14 +5308,12 @@ class GrilleControllerTest extends KernelTestCase
             '2026-09-17'
         );
 
-        $method = $action . 'Week';
-
-        $response = $this->controller->$method(
-            '2026-09-17',
-            $request,
-            $service,
-            $this->weekValidationForAction(false)
-        );
+        $validation = $this->weekValidationForAction(false);
+        $response = 'publish' === $action
+            ? $this->controller->publishWeek('2026-09-17', $request, new GridManualValidationService(
+                $validation, $this->createGridViewBuilderForMode('draft'), $service
+            ))
+            : $this->controller->unpublishWeek('2026-09-17', $request, $service, $validation);
 
         self::assertTrue(
             $response->isRedirect('/admin/grille/2026-09-17')
@@ -5321,9 +5325,11 @@ class GrilleControllerTest extends KernelTestCase
 
         self::assertSame(
             [
-                'publish' === $action
-                    ? 'Aucun draft publiable n’a été trouvé pour cette semaine.'
-                    : 'Cette semaine ne peut pas être dévalidée automatiquement.',
+                match (true) {
+                    $collision => 'Impossible de valider la semaine. Un conflit technique de publication empêche la validation des diffusions.',
+                    'publish' === $action => 'Aucun draft publiable n’a été trouvé pour cette semaine.',
+                    default => 'Cette semaine ne peut pas être dévalidée automatiquement.',
+                },
             ],
             $session->getFlashBag()->get('danger')
         );

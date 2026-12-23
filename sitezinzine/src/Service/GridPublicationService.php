@@ -8,6 +8,7 @@ use App\Entity\Diffusion;
 use App\Entity\DiffusionDraft;
 use App\Entity\GridSlotArbitration;
 use App\Entity\ProgrammationRuleSlot;
+use App\Exception\GridPublicationCollision;
 use App\Repository\DiffusionDraftRepository;
 use App\Repository\DiffusionRepository;
 use App\Repository\GridSlotArbitrationRepository;
@@ -534,6 +535,10 @@ final class GridPublicationService
         $preview = $this->previewWeekPublication($weekStart);
 
         if ($preview['hasBlockingConflicts']) {
+            if (in_array('diffusion_reserved_by_other_draft', array_column($preview['conflicts'], 'type'), true)) {
+                throw new GridPublicationCollision('La validation est bloquée par un ou plusieurs conflits.');
+            }
+
             throw new \DomainException(
                 'La validation est bloquée par un ou plusieurs conflits.'
             );

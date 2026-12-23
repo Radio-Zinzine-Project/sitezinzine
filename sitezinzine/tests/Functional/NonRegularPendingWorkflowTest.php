@@ -8,8 +8,13 @@ use App\Entity\Diffusion;
 use App\Entity\DiffusionDraft;
 use App\Entity\Emission;
 use App\Entity\PendingRebroadcast;
+use App\Entity\ProgrammationRule;
+use App\Entity\ProgrammationRuleSlot;
+use App\Service\GridAssignmentService;
 use App\Service\GridPublicationService;
 use App\Service\GridUnpublicationService;
+use App\Service\GridViewBuilder;
+use App\Service\GridWeekValidation;
 use App\Service\RadioWeek;
 use App\Tests\Support\FunctionalTestCase;
 
@@ -495,6 +500,112 @@ final class NonRegularPendingWorkflowTest extends FunctionalTestCase
         self::assertCount(0, $this->entityManager->getRepository(PendingRebroadcast::class)->findBy(['emission' => $emission]));
     }
 
+    /**
+     * @testWith ["group"]
+     *           ["single"]
+     */
+    public function testDeleteOnlyManualPassageInMixedConflict(string $mode): void
+    {
+        $em = $this->entityManager;
+        $db = $em->getConnection();
+        self::assertSame('symfony_test', $db->fetchOne('SELECT DATABASE()'));
+        $week = new \DateTimeImmutable('2099-08-04', new \DateTimeZone('Europe/Paris'));
+        $end = $week->modify('+7 days');
+        $start = $week->setTime(10, 0);
+        $category = $this->createCategory();
+        $rule = (new ProgrammationRule())->setCategory($category)->setRuleNumber(1)
+            ->setValidFrom($week)->setValidUntil($week->modify('+6 days'));
+        $slot = (new ProgrammationRuleSlot())->setDayOfWeek(2)->setStartTime($start)
+            ->setDurationMinutes(60)->setBroadcastRank(1);
+        $rule->addSlot($slot);
+        $em->persist($rule);
+        $em->persist($slot);
+        $regular = $this->createEmission('Régulière A2', null, $category)->setDuree(76);
+        $manual = $this->createEmission('Ponctuelle A2')->setDuree(30);
+        $em->flush();
+
+        // Le placement est adjacent à la réservation. Seule l'affectation suivante crée le conflit.
+        $group = $this->manualGroup('2099-08-04 11:00:00', $manual, 30);
+        $first = $group['first'];
+        $id = $first->getId();
+        self::assertSame(1, $first->getNombreDiffusion());
+        self::assertSame(30, $first->getDurationMinutes());
+        self::assertNull($first->getPublishedDiffusion());
+        self::assertTrue(static::getContainer()->get(GridAssignmentService::class)->assign($slot, $regular, $start));
+        $builder = static::getContainer()->get(GridViewBuilder::class);
+        $grid = $builder->build($week, $end);
+        self::assertSame('draft', $grid['gridMode']);
+        self::assertTrue($grid['hasOccupationConflicts']);
+        self::assertCount(1, $grid['daySegments'][0]);
+        self::assertCount(1, $grid['manualDraftsByDay'][0]);
+        $a = $grid['daySegments'][0][0];
+        $b = $grid['manualDraftsByDay'][0][0];
+        self::assertSame($id, $b['id']);
+        self::assertNotNull($a['draftId']);
+        self::assertNotSame($id, $a['draftId']);
+        self::assertSame([$regular->getId(), 90, '2099-08-04 10:00:00', '2099-08-04 11:30:00'],
+            [$a['emissionId'], $a['duration'], $a['startsAt'], $a['endsAt']]);
+        self::assertSame(['2099-08-04 11:00:00', '2099-08-04 11:30:00'], [$b['startsAt'], $b['endsAt']]);
+        foreach ([[$a, $id], [$b, $a['draftId']]] as [$item, $otherId]) {
+            self::assertTrue($item['hasConflict']);
+            self::assertSame('regular_manual_overlap', $item['conflictType']);
+            self::assertSame([$otherId], array_column($item['conflictWith'], 'draftId'));
+        }
+
+        $validation = static::getContainer()->get(GridWeekValidation::class);
+        $snapshot = static function () use ($db, $week, $end, $group, $id, $a, $validation): array {
+            $bounds = [$week->format('Y-m-d'), $end->format('Y-m-d')];
+            return [
+                'manual' => $db->fetchAllAssociative('SELECT * FROM diffusion_draft WHERE assignment_group_key = ? OR id = ?', [$group['key'], $id]),
+                'pending' => $db->fetchAllAssociative('SELECT * FROM pending_rebroadcast WHERE assignment_group_key = ?', [$group['key']]),
+                'regular' => $db->fetchAssociative('SELECT * FROM diffusion_draft WHERE id = ?', [$a['draftId']]),
+                'diffusions' => $db->fetchAllAssociative('SELECT * FROM diffusion WHERE horaire_diffusion >= ? AND horaire_diffusion < ?', $bounds),
+                'proof' => $db->fetchAssociative('SELECT validated, manual_revision FROM grid_week_validation WHERE week_start = ?', [$bounds[0]]),
+                'export' => $validation->read($week),
+            ];
+        };
+        $before = $snapshot();
+        self::assertCount(1, $before['manual']);
+        self::assertSame($group['key'], $before['manual'][0]['assignment_group_key']);
+        self::assertCount(1, $before['pending']);
+        self::assertSame(PendingRebroadcast::STATUS_PENDING, $before['pending'][0]['status']);
+        self::assertSame($manual->getId(), (int) $before['pending'][0]['emission_id']);
+        self::assertNotEmpty($before['regular']['assignment_group_key']);
+        self::assertNull($before['regular']['published_diffusion_id']);
+        self::assertSame([], $before['diffusions']);
+        self::assertFalse($before['proof']);
+        self::assertSame([60, 76], [$slot->getDurationMinutes(), $regular->getDuree()]);
+
+        $payload = ['draftId' => (string) $id, 'deleteMode' => $mode];
+        $this->client->jsonRequest('POST', '/admin/grid-drafts/delete', $payload, ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest']);
+        $response = $this->client->getResponse();
+        $status = $response->getStatusCode();
+        $body = (string) $response->getContent();
+        $json = json_decode($body, true);
+        $em->clear();
+        $after = $snapshot();
+        $view = $builder->build($week, $end);
+        $expected = array_replace($before, ['manual' => [], 'pending' => []]);
+        $diagnostic = json_encode([
+            'request' => $payload, 'status' => $status, 'body' => $body, 'json' => $json,
+            'before' => $before, 'after' => $after, 'conflicts' => $view['hasOccupationConflicts'],
+        ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        self::assertSame([200, true, 1, $id, $mode], [
+            $status, $json['success'] ?? null, $json['deletedCount'] ?? null, $json['draftId'] ?? null, $json['deleteMode'] ?? null,
+        ], $diagnostic);
+        self::assertSame($expected, $after, $diagnostic);
+        self::assertSame('draft', $view['gridMode']);
+        self::assertFalse($view['hasOccupationConflicts']);
+        self::assertSame([], $view['manualDraftsByDay'][0]);
+        $remaining = $view['daySegments'][0][0];
+        self::assertSame([$a['draftId'], 90, false], [$remaining['draftId'], $remaining['duration'], $remaining['hasConflict']]);
+        self::assertNotNull($em->find(Emission::class, $manual->getId()));
+        self::assertSame(76, $em->find(Emission::class, $regular->getId())->getDuree());
+        $savedSlot = $em->find(ProgrammationRuleSlot::class, $slot->getId());
+        self::assertSame(60, $savedSlot->getDurationMinutes());
+        self::assertSame($rule->getId(), $savedSlot->getRule()->getId());
+    }
+
     public function testAutomaticDeleteSingleRepublishesSurvivorsAndPreservesDraftWeek(): void
     {
         $group = $this->manualGroup();
@@ -707,12 +818,12 @@ final class NonRegularPendingWorkflowTest extends FunctionalTestCase
         yield 'voluntary dismissal' => [true];
     }
 
-    private function manualGroup(string $startsAt = self::S1 . ' 10:00:00', ?Emission $emission = null): array
+    private function manualGroup(string $startsAt = self::S1 . ' 10:00:00', ?Emission $emission = null, int $duration = 60): array
     {
         $emission ??= $this->createEmission($this->marker . ' manual');
         $this->client->request('POST', '/admin/grid-drafts/manual', [
             'emissionId' => $emission->getId(), 'startsAt' => $startsAt,
-            'draftType' => DiffusionDraft::TYPE_MANUAL_SPECIAL, 'durationMinutes' => 60,
+            'draftType' => DiffusionDraft::TYPE_MANUAL_SPECIAL, 'durationMinutes' => $duration,
         ]);
         $data = $this->response();
         $first = $this->entityManager->find(DiffusionDraft::class, (int) $data['draftId']);

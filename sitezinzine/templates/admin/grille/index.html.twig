@@ -1223,8 +1223,19 @@
         border: 1px solid #e4013a;
     }
 
-    .grid-publication-btn--publish:hover {
+    .grid-publication-btn--publish:not(:disabled):hover {
         filter: brightness(0.95);
+    }
+
+    .grid-publication-btn--publish:disabled {
+    color: #ffffff;
+    background: #a3a3a3;
+    border-color: #a3a3a3;
+    cursor: not-allowed;
+    }
+
+    #grid-publication-conflicts {
+        margin-top: 16px;
     }
 
     .grid-publication-btn--unpublish {
@@ -1977,16 +1988,24 @@
               </div>
             {% endif %}
           {% elseif gridMode == 'draft' %}
+            {% if hasOccupationConflicts %}<div>{% endif %}
             <form class="grid-publication-action" method="post" action="{{ path('admin.grille.publish', {
                     startOfWeek: startOfWeek|date('Y-m-d')
                 }) }}" onsubmit="return confirm('Valider cette semaine ?');">
               <input type="hidden" name="_token" value="{{ csrf_token(
                         'publish_grid_week_' ~ startOfWeek|date('Y-m-d')
                     ) }}">
-                <button type="submit" class="grid-publication-btn grid-publication-btn--publish">
+                <button type="submit" class="grid-publication-btn grid-publication-btn--publish"
+                        {% if hasOccupationConflicts %}disabled aria-describedby="grid-publication-conflicts"{% endif %}>
                   Valider la semaine
                 </button>
               </form>
+              {% if hasOccupationConflicts %}
+                <p id="grid-publication-conflicts">
+                  Des conflits doivent être résolus avant de pouvoir valider la semaine.
+                </p>
+              </div>
+              {% endif %}
             {% endif %}
           </div>
         </div>

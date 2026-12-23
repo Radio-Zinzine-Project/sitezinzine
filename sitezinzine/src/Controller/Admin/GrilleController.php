@@ -20,6 +20,8 @@ use App\Service\GridAssignmentService;
 use App\Service\GridViewBuilder;
 use App\Service\GridUnpublicationService;
 use App\Service\GridWeekValidation;
+use App\Service\GridManualValidationService;
+use App\Exception\GridPublicationCollision;
 use App\Service\LiveEmissionCreator;
 use App\Service\ProgrammationGridBuilder;
 use Doctrine\ORM\EntityManagerInterface;
@@ -345,8 +347,7 @@ class GrilleController extends AbstractController
     public function publishWeek(
         string $startOfWeek,
         Request $request,
-        GridPublicationService $gridPublicationService,
-        GridWeekValidation $validation,
+        GridManualValidationService $validation,
     ): Response {
         if (!$this->isCsrfTokenValid(
             'publish_grid_week_' . $startOfWeek,
@@ -362,9 +363,11 @@ class GrilleController extends AbstractController
         }
 
         try {
-            $result = $validation->changeManually($weekStart, true, $gridPublicationService->publishWeek(...));
+            $result = $validation->validateWeek($weekStart);
         } catch (\DomainException | \LogicException $e) {
-            $this->addFlash('danger', $e->getMessage());
+            $this->addFlash('danger', $e instanceof GridPublicationCollision
+                ? 'Impossible de valider la semaine. Un conflit technique de publication empêche la validation des diffusions.'
+                : $e->getMessage());
 
             return $this->redirectToRoute('admin.grille.index', [
                 'startOfWeek' => $startOfWeek,

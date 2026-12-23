@@ -304,6 +304,13 @@
   - Vérification de l'affichage des rediffusions simples et multiples sur ordinateur et mobile.
   - Vérification de la disparition progressive des rediffusions au fil des passages.
 - Clôture et validation des lots 1 à 5 du chantier d'adaptation des occupations et de fiabilisation des conflits de programmation.
+- Blocage de la validation manuelle d'une semaine tant qu'un conflit de programmation effectif non résolu subsiste, qu'il soit régulier ou mixte.
+- Centralisation du contrôle des conflits dans un service de validation manuelle réutilisable, avec protection transactionnelle et conservation des mécanismes de republication automatique.
+- Désactivation visuelle et fonctionnelle du bouton de validation en présence de conflits, accompagnée d'un message explicatif.
+- Distinction des messages d'erreur entre conflits de programmation et collisions techniques de publication.
+- Actualisation automatique de la grille après tout retrait réussi d'une affectation, y compris sans propagation, avec conservation de la position de défilement.
+- Renforcement des tests unitaires, d'intégration, fonctionnels, Twig et JavaScript couvrant la validation, les conflits, les arbitrages et la suppression des programmations manuelles.
+
 
 
 ## [1.0.138] - 2026-12-01

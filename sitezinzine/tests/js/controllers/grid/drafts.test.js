@@ -41,6 +41,54 @@ describe('Déplacements et suppressions des drafts', () => {
         expect(ctx.dragged.dataset.startsAt).toBe('2026-10-07 14:00:00')
     })
 
+    test('une suppression confirmée dans un groupe recharge la semaine après succès', async () => {
+        const navigation = mockNavigation()
+        const ctx = draftContext({ assignmentGroupKey: 'rule_1' })
+        fetch.mockResolvedValue(jsonResponse({ success: true }))
+        const action = drafts.dropOnTrash.call(ctx, { preventDefault: vi.fn() })
+        expect(fetch).not.toHaveBeenCalled()
+        document.querySelector('[data-delete-mode="single"]').click()
+        await action
+        expect(fetch.mock.calls[0][0]).toBe('/admin/grid-drafts/delete')
+        expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ draftId: '42', deleteMode: 'single' })
+        expect(navigation.reload).toHaveBeenCalledOnce()
+    })
+
+    test('la suppression groupée en conflit mixte cible le brouillon déplacé', async () => {
+        const navigation = mockNavigation()
+        const ctx = draftContext({
+            draftId: '42', draftType: 'manual_special', assignmentGroupKey: 'manual_42',
+            nombreDiffusion: '1', broadcastRank: '1', duration: '30',
+            startsAt: '2026-10-07 11:00:00', endsAt: '2026-10-07 11:30:00',
+            hasConflict: 'true', conflictType: 'regular_manual_overlap', conflictSeverity: 'contained',
+            conflictCount: '1', conflictWith: JSON.stringify([{
+                kind: 'regular', sourceType: 'draft', draftId: 73, slotId: 8,
+                startsAt: '2026-10-07 10:00:00', endsAt: '2026-10-07 11:30:00',
+                conflictType: 'regular_manual_overlap', conflictSeverity: 'contained',
+            }]),
+        })
+        ctx.selectedPostit = element({ draftId: '73', slotId: '8' })
+        ctx.dragged.className = 'postit postit--conflict'
+        document.body.append(ctx.selectedPostit, ctx.dragged)
+        fetch.mockResolvedValue(jsonResponse({ success: true, draftId: 42, deleteMode: 'group', deletedCount: 1 }))
+
+        const action = drafts.dropOnTrash.call(ctx, { preventDefault: vi.fn() })
+        expect(fetch).not.toHaveBeenCalled()
+        const choice = document.querySelector('[role="dialog"] [data-delete-mode="group"]')
+        expect(choice.textContent.trim()).toBe('Supprimer la 1re diffusion et toutes les rediffs')
+        choice.click()
+        await action
+
+        expect(fetch).toHaveBeenCalledOnce()
+        const [url, options] = fetch.mock.calls[0]
+        expect([options.method, url]).toEqual(['POST', '/admin/grid-drafts/delete'])
+        expect(JSON.parse(options.body)).toEqual({ draftId: '42', deleteMode: 'group' })
+        expect(window.alert).not.toHaveBeenCalled()
+        expect(ctx.saveCurrentMode).toHaveBeenCalledOnce()
+        expect(ctx.saveScrollTarget).toHaveBeenCalledWith('2026-10-07 11:00:00')
+        expect(navigation.reload).toHaveBeenCalledOnce()
+    })
+
     test('un refus serveur de suppression conserve le draft sans recharger la grille', async () => {
         const navigation = mockNavigation()
         const ctx = draftContext({

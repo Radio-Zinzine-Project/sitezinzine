@@ -127,6 +127,7 @@ final class GridViewBuilderTest extends TestCase
             $weekEnd
         );
 
+        self::assertFalse($result['hasOccupationConflicts']);
         self::assertFalse(
             $result['hasValidatedWeek']
         );
@@ -416,10 +417,10 @@ final class GridViewBuilderTest extends TestCase
         $this->draftRepository->method('findByWeek')->willReturn([$draft]);
         $this->prepareSpecialCategories([]);
 
-        $result = $this->builderWithDetector(new GridConflictDetector())->build(
-            $weekStart,
-            $weekStart->modify('+7 days')
-        );
+        $builder = $this->builderWithDetector(new GridConflictDetector());
+        $result = $builder->build($weekStart, $weekStart->modify('+7 days'));
+        self::assertSame(null !== $severity, $result['hasOccupationConflicts']);
+        self::assertSame($result['hasOccupationConflicts'], $builder->hasDraftConflicts($weekStart));
 
         [$a, $b] = $result['daySegments'][1];
         self::assertTrue($a['assigned']);
@@ -431,6 +432,43 @@ final class GridViewBuilderTest extends TestCase
         self::assertSame($occupation, $emission->getDuree());
         self::assertEquals($before, $draft);
         $this->assertRegularPair($a, $b, $segments[1][1], $severity);
+    }
+
+    /**
+     * @testWith [false]
+     *           [true]
+     */
+    public function testOnlyEffectiveDestinationsBlockValidationAfterArbitration(bool $blocked): void
+    {
+        $week = new \DateTimeImmutable('2026-09-08', new \DateTimeZone('Europe/Paris'));
+        $origin = $this->freeNeighbour($week->setTime(8, 0));
+        $cancelled = array_replace($this->freeNeighbour($week->setTime(8, 15)), [
+            'slotId' => 12, 'isCancelled' => true, 'isBlocking' => false,
+        ]);
+        $destination = array_replace($this->freeNeighbour($week->setTime(10, 0)), [
+            'originalStartsAt' => $origin['startsAt'], 'isProjectedOverride' => true,
+        ]);
+        $days = $this->emptyWeek();
+        $days[0] = [
+            $origin + ['isRescheduledOrigin' => true, 'isBlocking' => false],
+            $cancelled,
+            array_replace($this->freeNeighbour($week->setTime(8, 30)), ['slotId' => 13]),
+            $destination,
+        ];
+        if ($blocked) {
+            foreach ([15, 30] as $minute) {
+                $days[0][] = array_replace($this->freeNeighbour($week->setTime(10, $minute)), [
+                    'slotId' => $minute, 'ruleId' => $minute,
+                ]);
+            }
+        }
+        $this->prepareBuild(false, $days);
+        $this->prepareSpecialCategories([]);
+        $builder = $this->builderWithDetector(new GridConflictDetector());
+        $view = $builder->build($week, $week->modify('+7 days'));
+        self::assertSame($blocked, $view['hasOccupationConflicts']);
+        self::assertSame($blocked, $builder->hasDraftConflicts($week));
+        self::assertSame($blocked ? 2 : 0, $view['daySegments'][0][3]['conflictCount']);
     }
 
     private function freeNeighbour(\DateTimeImmutable $start): array
@@ -1184,7 +1222,10 @@ final class GridViewBuilderTest extends TestCase
         $this->draftRepository->method('findByWeek')->willReturn([$regular, $manual]);
         $this->prepareSpecialCategories([]);
 
-        $result = $this->builderWithDetector(new GridConflictDetector())->build($week, $week->modify('+7 days'));
+        $builder = $this->builderWithDetector(new GridConflictDetector());
+        $result = $builder->build($week, $week->modify('+7 days'));
+        self::assertSame($overlap > 0, $result['hasOccupationConflicts']);
+        self::assertSame($result['hasOccupationConflicts'], $builder->hasDraftConflicts($week));
 
         self::assertSame('draft', $result['gridMode']);
         self::assertCount(1, array_merge(...$result['daySegments']));
