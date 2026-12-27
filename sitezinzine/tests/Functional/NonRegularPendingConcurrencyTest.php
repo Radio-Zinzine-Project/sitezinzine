@@ -208,11 +208,11 @@ final class NonRegularPendingConcurrencyTest extends FunctionalTestCase
         self::assertNotNull($pending);
         $pendingIds = [$pending->getId()];
         if ($duplicate || $dismissed) {
-            $this->client->jsonRequest('POST', '/admin/pending-rebroadcasts/' . $pendingIds[0] . '/duplicate');
+            $this->client->jsonRequest('POST', '/admin/pending-rebroadcasts/' . $pendingIds[0] . '/duplicate?weekStart=2099-01-20');
             self::assertResponseIsSuccessful();
             $copy = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
             if ($dismissed) {
-                $this->client->request('DELETE', '/admin/pending-rebroadcasts/' . $copy['pendingRebroadcastId']);
+                $this->client->request('DELETE', '/admin/pending-rebroadcasts/' . $copy['pendingRebroadcastId'] . '?weekStart=2099-01-20');
                 self::assertResponseIsSuccessful();
             } else {
                 $pendingIds[] = (int) $copy['pendingRebroadcastId'];

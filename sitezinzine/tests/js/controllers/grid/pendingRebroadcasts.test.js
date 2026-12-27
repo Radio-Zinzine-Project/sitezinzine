@@ -98,6 +98,9 @@ describe('Émissions à diffuser', () => {
         expect(card.textContent).toContain('<img src=x>')
         expect(card.querySelector('.pending-rebroadcast-card__tooltip').textContent).toContain('n°1')
         expect(ctx.makeDraggable).toHaveBeenCalledWith(card, 'pending-rebroadcast')
+        for (const action of ['duplicate', 'delete']) {
+            expect(card.querySelector('.pending-rebroadcast-card__' + action).disabled).toBe(false)
+        }
     })
 
     test('la recherche locale ignore accents/casse et ne réduit pas le compteur total', () => {
@@ -127,6 +130,19 @@ describe('Émissions à diffuser', () => {
         pool.renderPendingRebroadcasts.call(ctx)
         expect(ctx.pendingRebroadcastListTarget.querySelector('article').draggable).toBe(false)
         expect(ctx.makeDraggable).not.toHaveBeenCalled()
+        const controls = () => {
+            const card = ctx.pendingRebroadcastListTarget.querySelector('article')
+            expect(card.textContent).toContain(item.title)
+            return ['duplicate', 'delete'].map(action => {
+                const button = card.querySelector('.pending-rebroadcast-card__' + action)
+                return [button.disabled, button.getAttribute('data-action')]
+            })
+        }
+        const initial = controls()
+        ctx.pendingRebroadcastSearchTarget.value = 'été'
+        pool.searchPendingRebroadcasts.call(ctx)
+        const disabled = [[true, null], [true, null]]
+        expect([initial, controls()]).toEqual([disabled, disabled])
     })
 
     test.each(['http', 'json', 'network'])('un échec %s permet de recharger le Parc', async failure => {
@@ -155,7 +171,7 @@ describe('Émissions à diffuser', () => {
     })
 
     test('la duplication bloque le bouton puis recharge le Parc', async () => {
-        const ctx = poolContext(); const request = deferred()
+        const ctx = poolContext(false, '2099-01-20'); const request = deferred()
         const button = element({ pendingRebroadcastId: '42' }, 'button'); button.textContent = 'Dupliquer'
         document.body.append(button)
         fetch.mockReturnValueOnce(request.promise).mockResolvedValueOnce(jsonResponse({ success: true, items: [item, { ...item, id: 43 }] }))
@@ -163,8 +179,8 @@ describe('Émissions à diffuser', () => {
         expect(button.disabled).toBe(true)
         request.resolve(jsonResponse({ success: true, pendingRebroadcastId: 43 }))
         await action
-        expect(fetch.mock.calls[0][0]).toBe('/admin/pending-rebroadcasts/42/duplicate')
         expect(ctx.pendingRebroadcastListTarget.querySelectorAll('article')).toHaveLength(2)
+        expect(fetch.mock.calls[0]).toEqual(['/admin/pending-rebroadcasts/42/duplicate?weekStart=2099-01-20', expect.objectContaining({ method: 'POST' })])
     })
 
     test('un refus de duplication réactive le bouton et conserve la carte', async () => {
@@ -186,11 +202,12 @@ describe('Émissions à diffuser', () => {
 
     test('une suppression confirmée consomme uniquement l’ID sélectionné et recharge', async () => {
         window.confirm.mockReturnValue(true)
-        const ctx = poolContext()
+        const ctx = poolContext(false, '2099-01-13')
         fetch.mockResolvedValueOnce(jsonResponse({ success: true })).mockResolvedValueOnce(jsonResponse({ success: true, items: [] }))
         await pool.deletePendingRebroadcast.call(ctx, { currentTarget: element({ pendingRebroadcastId: '42' }), preventDefault: vi.fn(), stopPropagation: vi.fn() })
-        expect(fetch.mock.calls[0]).toEqual(['/admin/pending-rebroadcasts/42', expect.objectContaining({ method: 'DELETE' })])
+        expect(window.confirm).toHaveBeenCalledOnce()
         expect(ctx.pendingRebroadcastStatusTarget.textContent).toContain('Aucune émission')
+        expect(fetch.mock.calls[0]).toEqual(['/admin/pending-rebroadcasts/42?weekStart=2099-01-13', expect.objectContaining({ method: 'DELETE' })])
     })
 
     test('le dépôt envoie l’horaire au serveur puis recharge sans carte optimiste', async () => {

@@ -37,6 +37,19 @@ class GridAssignmentServiceTest extends KernelTestCase
 
     private GridAssignmentService $assignmentService;
 
+    private function synchronizationWith(GridPublicationService $publication): \App\Service\GridWeekSynchronization
+    {
+        $services = static::getContainer();
+
+        return new \App\Service\GridWeekSynchronization(
+            $services->get(\App\Service\GridWeekProtection::class),
+            $services->get(GridWeekValidation::class),
+            $services->get(GridUnpublicationService::class),
+            $publication,
+            $services->get(\App\Service\GridViewBuilder::class),
+        );
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -2597,8 +2610,7 @@ class GridAssignmentServiceTest extends KernelTestCase
             $draftRepository,
             $container->get(PendingRebroadcastRepository::class),
             $container->get(GridSlotArbitrationRepository::class),
-            $container->get(GridUnpublicationService::class),
-            $publicationService,
+            $this->synchronizationWith($publicationService),
             $this->entityManager
         );
 
@@ -2859,8 +2871,7 @@ class GridAssignmentServiceTest extends KernelTestCase
             $draftRepository,
             $container->get(PendingRebroadcastRepository::class),
             $container->get(GridSlotArbitrationRepository::class),
-            $container->get(GridUnpublicationService::class),
-            $publicationService,
+            $this->synchronizationWith($publicationService),
             $this->entityManager
         );
 
@@ -3106,8 +3117,7 @@ class GridAssignmentServiceTest extends KernelTestCase
             $container->get(DiffusionDraftRepository::class),
             $container->get(PendingRebroadcastRepository::class),
             $container->get(GridSlotArbitrationRepository::class),
-            $container->get(GridUnpublicationService::class),
-            $publicationService,
+            $this->synchronizationWith($publicationService),
             $this->entityManager
         );
 
@@ -3860,6 +3870,13 @@ class GridAssignmentServiceTest extends KernelTestCase
     public function testAssignRollsBackWhenDestinationWeekRepublicationFails(): void
     {
         $fixture = $this->createThreeBroadcastsFixture();
+        // Éviter que les trois réservations hebdomadaires à 14 h empêchent
+        // d'atteindre la panne simulée lors de la republication en destination.
+        foreach ([1 => 12, 3 => 18] as $rank => $hour) {
+            $fixture['dates'][$rank] = $fixture['dates'][$rank]->setTime($hour, 0);
+            $fixture['slots'][$rank]->setStartTime($fixture['dates'][$rank]);
+        }
+        $this->entityManager->flush();
 
         $destination = new \DateTimeImmutable('2099-08-25 16:00:00');
 
@@ -3932,8 +3949,7 @@ class GridAssignmentServiceTest extends KernelTestCase
             $container->get(DiffusionDraftRepository::class),
             $container->get(PendingRebroadcastRepository::class),
             $container->get(GridSlotArbitrationRepository::class),
-            $container->get(GridUnpublicationService::class),
-            $publicationService,
+            $this->synchronizationWith($publicationService),
             $this->entityManager
         );
 

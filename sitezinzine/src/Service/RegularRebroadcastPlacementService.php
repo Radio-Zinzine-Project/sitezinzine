@@ -18,7 +18,8 @@ class RegularRebroadcastPlacementService
         private readonly DiffusionDraftRepository $draftRepository,
         private readonly DiffusionRepository $diffusionRepository,
         private readonly GridPlacementConflictService $placementConflictService,
-        private readonly EntityManagerInterface $entityManager
+        private readonly EntityManagerInterface $entityManager,
+        private readonly GridWeekProtection $protection
     ) {}
 
     public function place(
@@ -54,31 +55,9 @@ class RegularRebroadcastPlacementService
             );
         }
 
-        /*
-        * Une semaine radiophonique validée ne peut pas
-        * recevoir de nouvelle affectation.
-        *
-        * La semaine commence le mardi à 00:00
-        * et se termine le mardi suivant à 00:00
-        * (borne de fin exclusive).
-        */
-        $dayOfWeek = (int) $startsAt->format('N');
-
-        $daysSinceTuesday = ($dayOfWeek + 5) % 7;
-
-        $weekStart = $startsAt
-            ->setTime(0, 0, 0)
-            ->modify(sprintf('-%d days', $daysSinceTuesday));
-
-        $weekEnd = $weekStart->modify('+7 days');
-
-        if ($this->diffusionRepository->hasDiffusionsBetween(
-            $weekStart,
-            $weekEnd
-        )) {
-            throw new \DomainException(
-                'Impossible de modifier une semaine validée.'
-            );
+        $civil = new \DateTimeImmutable($startsAt->format('Y-m-d H:i:s'), new \DateTimeZone('Europe/Paris'));
+        if ($this->protection->isProtected($civil)) {
+            throw new \DomainException('Impossible de modifier une semaine validée.', 409);
         }
 
         $duration = (int) ($emission->getDuree() ?? 0);

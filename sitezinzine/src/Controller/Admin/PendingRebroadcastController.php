@@ -16,6 +16,7 @@ use App\Service\RegularPendingVisibility;
 use App\Service\NonRegularPendingVisibility;
 use App\Service\NonRegularGroupMutation;
 use App\Service\PendingRebroadcastService;
+use App\Service\GridWeekProtection;
 use App\Service\RadioWeek;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -249,8 +250,15 @@ class PendingRebroadcastController extends AbstractController
     #[Route('/{id}/duplicate', name: 'duplicate', methods: ['POST'])]
     public function duplicate(
         PendingRebroadcast $pendingRebroadcast,
-        EntityManagerInterface $entityManager
+        EntityManagerInterface $entityManager,
+        Request $request,
+        GridWeekProtection $protection
     ): JsonResponse {
+        $refusal = $this->checkMutationWeek($request, $protection);
+        if (null !== $refusal) {
+            return $refusal;
+        }
+
         if (str_starts_with($pendingRebroadcast->getAssignmentGroupKey(), 'rule_')) {
             return $this->json([
                 'success' => false,
@@ -350,6 +358,13 @@ class PendingRebroadcastController extends AbstractController
                 });
             }
         } catch (\DomainException $exception) {
+            if (409 === $exception->getCode()) {
+                return $this->json([
+                    'success' => false,
+                    'error' => 'Cette semaine est protégée et ne peut pas être modifiée.',
+                ], 409);
+            }
+
             return $this->json([
                 'success' => false,
                 'error' => $exception->getMessage(),
@@ -366,11 +381,38 @@ class PendingRebroadcastController extends AbstractController
         ]);
     }
 
+    private function checkMutationWeek(Request $request, GridWeekProtection $protection): ?JsonResponse
+    {
+        $raw = $request->query->all()['weekStart'] ?? null;
+        $date = \is_string($raw) && preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/D', $raw)
+            ? \DateTimeImmutable::createFromFormat('!Y-m-d', $raw, new \DateTimeZone('Europe/Paris')) : false;
+        $errors = \DateTimeImmutable::getLastErrors();
+        if (false === $date || (false !== $errors && ($errors['warning_count'] || $errors['error_count']))) {
+            return $this->json(['success' => false, 'error' => 'Semaine affichée invalide.'], 400);
+        }
+
+        if ($protection->isProtected(RadioWeek::start($date))) {
+            return $this->json([
+                'success' => false,
+                'error' => 'Cette semaine est protégée et ne peut pas être modifiée.',
+            ], 409);
+        }
+
+        return null;
+    }
+
     #[Route('/{id}', name: 'delete', methods: ['DELETE'])]
     public function delete(
         PendingRebroadcast $pendingRebroadcast,
-        EntityManagerInterface $entityManager
+        EntityManagerInterface $entityManager,
+        Request $request,
+        GridWeekProtection $protection
     ): JsonResponse {
+        $refusal = $this->checkMutationWeek($request, $protection);
+        if (null !== $refusal) {
+            return $refusal;
+        }
+
         $pendingRebroadcast->dismiss();
         $entityManager->flush();
 

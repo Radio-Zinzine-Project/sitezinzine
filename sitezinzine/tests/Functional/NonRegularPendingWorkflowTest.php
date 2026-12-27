@@ -195,7 +195,7 @@ final class NonRegularPendingWorkflowTest extends FunctionalTestCase
         $group = $this->manualGroup();
         $this->extraDraft($group, self::S2 . ' 10:00:00', 2);
         $id = $this->onlyPending($group)->getId();
-        $duplicate = $this->jsonPost('/admin/pending-rebroadcasts/' . $id . '/duplicate', []);
+        $duplicate = $this->jsonPost('/admin/pending-rebroadcasts/' . $id . '/duplicate?weekStart=' . self::S3, []);
         self::assertNotSame($id, $duplicate['pendingRebroadcastId']);
         $this->place($id, self::S3 . ' 10:00:00');
         $this->place((int) $duplicate['pendingRebroadcastId'], self::S5 . ' 10:00:00');
@@ -218,8 +218,8 @@ final class NonRegularPendingWorkflowTest extends FunctionalTestCase
     {
         $group = $this->manualGroup();
         $id = $this->onlyPending($group)->getId();
-        $duplicate = $this->jsonPost('/admin/pending-rebroadcasts/' . $id . '/duplicate', []);
-        $this->client->request('DELETE', '/admin/pending-rebroadcasts/' . $id);
+        $duplicate = $this->jsonPost('/admin/pending-rebroadcasts/' . $id . '/duplicate?weekStart=' . self::S3, []);
+        $this->client->request('DELETE', '/admin/pending-rebroadcasts/' . $id . '?weekStart=' . self::S3);
         $this->response();
         $this->place((int) $duplicate['pendingRebroadcastId'], self::S3 . ' 10:00:00');
         $this->publish(self::S1);
@@ -235,8 +235,8 @@ final class NonRegularPendingWorkflowTest extends FunctionalTestCase
     {
         $group = $this->manualGroup();
         $id = $this->onlyPending($group)->getId();
-        $duplicate = $this->jsonPost('/admin/pending-rebroadcasts/' . $id . '/duplicate', []);
-        $this->client->request('DELETE', '/admin/pending-rebroadcasts/' . $id);
+        $duplicate = $this->jsonPost('/admin/pending-rebroadcasts/' . $id . '/duplicate?weekStart=' . self::S3, []);
+        $this->client->request('DELETE', '/admin/pending-rebroadcasts/' . $id . '?weekStart=' . self::S3);
         $this->response();
         $draft = $this->place((int) $duplicate['pendingRebroadcastId'], self::S3 . ' 10:00:00');
         $this->jsonPost('/admin/grid-drafts/delete', ['draftId' => $draft->getId(), 'deleteMode' => 'single']);

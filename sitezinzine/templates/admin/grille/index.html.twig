@@ -1970,7 +1970,7 @@
       </div>
       {# Validation / dévalidation SOUS la navigation #}
       <div class="grid-publication-controls">
-        {% if gridMode == 'diffusion' %}
+        {% if isProtected %}
           {% if canUnpublish %}
             <form class="grid-publication-action" method="post" action="{{ path('admin.grille.unpublish', {
                         startOfWeek: startOfWeek|date('Y-m-d')
@@ -1987,7 +1987,7 @@
                 Cette semaine provient de l’historique et ne peut pas être dévalidée.
               </div>
             {% endif %}
-          {% elseif gridMode == 'draft' %}
+        {% else %}
             {% if hasOccupationConflicts %}<div>{% endif %}
             <form class="grid-publication-action" method="post" action="{{ path('admin.grille.publish', {
                     startOfWeek: startOfWeek|date('Y-m-d')
@@ -2009,16 +2009,18 @@
             {% endif %}
           </div>
         </div>
-        <div class="schedule-layout {{ gridMode == 'diffusion' ? 'schedule-layout--readonly' : '' }}" data-controller="grid" data-grid-week-start-value="{{ startOfWeek|date('Y-m-d') }}" data-grid-readonly-value="{{ gridMode == 'diffusion' ? 'true' : 'false' }}">
+        <div class="schedule-layout {{ isProtected ? 'schedule-layout--readonly' : '' }}" data-controller="grid" data-grid-week-start-value="{{ startOfWeek|date('Y-m-d') }}" data-grid-readonly-value="{{ isProtected ? 'true' : 'false' }}">
           {# En édition, le contrôleur enlève inert après avoir installé la géométrie compacte. #}
-          <div class="grid-area" tabindex="0" role="region" aria-label="Grille horaire du mardi au lundi" {% if gridMode != 'diffusion' %}inert{% endif %}>
+          <div class="grid-area" tabindex="0" role="region" aria-label="Grille horaire du mardi au lundi" {% if not isProtected %}inert{% endif %}>
             {{ include('admin/grille/_grid.html.twig') }}
           </div>
           <aside class="sidebar">
-            {% if gridMode == 'diffusion' %}
+            {% if isProtected %}
               <div class="grid-status grid-status--validated">
-                Cette semaine est validée. La grille est en lecture seule.
+                {{ isManuallyValidated ? 'Cette semaine est validée. La grille est en lecture seule.' : 'Cette semaine contient des diffusions publiées. La grille est en lecture seule.' }}
               </div>
+            {% endif %}
+            {% if hasPublishedDiffusions %}
               <div class="grid-print-action">
                 <a href="{{ path('admin.grille.print', {
             startOfWeek: startOfWeek|date('Y-m-d')

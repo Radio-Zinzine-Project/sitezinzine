@@ -26,6 +26,7 @@ use App\Service\GridPublicationService;
 use App\Service\GridUnpublicationService;
 use App\Service\GridViewBuilder;
 use App\Service\GridWeekValidation;
+use App\Service\GridWeekProtection;
 use App\Service\GridManualValidationService;
 use App\Service\LiveEmissionCreator;
 use App\Service\ProgrammationGridBuilder;
@@ -54,7 +55,10 @@ class GrilleControllerTest extends KernelTestCase
     {
         self::bootKernel();
 
-        $this->controller = new GrilleController();
+        $this->controller = new GrilleController(new GridWeekProtection(
+            new GridWeekValidation($this->createMock(Connection::class)),
+            $this->createMock(DiffusionRepository::class)
+        ), static::getContainer()->get(\App\Service\GridWeekSynchronization::class));
         $this->controller->setContainer(static::getContainer());
     }
 
@@ -300,7 +304,8 @@ class GrilleControllerTest extends KernelTestCase
             $diffusionRepository,
             $projectionService,
             $conflictDetector,
-            $categoriesRepository
+            $categoriesRepository,
+            new GridWeekProtection(new GridWeekValidation($this->createMock(Connection::class)), $diffusionRepository)
         );
     }
 
@@ -1720,7 +1725,8 @@ class GrilleControllerTest extends KernelTestCase
             '2026-09-15',
             $request,
             $unpublicationService,
-            static::getContainer()->get(\App\Service\GridWeekValidation::class)
+            static::getContainer()->get(GridWeekValidation::class),
+            static::getContainer()->get(GridWeekProtection::class)
         );
     }
 
@@ -1757,7 +1763,8 @@ class GrilleControllerTest extends KernelTestCase
             'date-invalide',
             $request,
             $unpublicationService,
-            static::getContainer()->get(\App\Service\GridWeekValidation::class)
+            static::getContainer()->get(GridWeekValidation::class),
+            static::getContainer()->get(GridWeekProtection::class)
         );
     }
 
@@ -1896,13 +1903,71 @@ class GrilleControllerTest extends KernelTestCase
      * ==========================================================
      */
 
+    private function regularSlot(): ProgrammationRuleSlot
+    {
+        $slot = (new ProgrammationRuleSlot())->setDayOfWeek(2)
+            ->setStartTime(new \DateTimeImmutable('10:00:00'))->setBroadcastRank(1);
+        (new ProgrammationRule())->addSlot($slot);
+
+        return $slot;
+    }
+
+    private function regularDependencies(?bool $protected = null): array
+    {
+        $arbitrations = $this->createMock(GridSlotArbitrationRepository::class);
+        $db = $this->createMock(Connection::class);
+        $diffusions = $this->createMock(DiffusionRepository::class);
+        $arbitrations->expects(null === $protected ? self::never() : self::once())
+            ->method('findOneActiveForOccurrence')->willReturn(null);
+        $db->expects(null === $protected ? self::never() : self::once())
+            ->method('fetchOne')->willReturn($protected);
+        $diffusions->expects(false === $protected ? self::once() : self::never())
+            ->method('hasDiffusionsBetween')->willReturn(false);
+
+        return [
+            new ProgrammationGridBuilder($this->createMock(ProgrammationRuleRepository::class)),
+            $arbitrations,
+            new GridWeekProtection(new GridWeekValidation($db), $diffusions),
+        ];
+    }
+
+    public static function refusedRegularCommands(): iterable
+    {
+        yield 'affectation protégée' => ['assign', '10:00:00', 409];
+        yield 'retrait protégé' => ['remove', '10:00:00', 409];
+        yield 'origine incohérente' => ['assign', '10:15:00', 400];
+    }
+
+    /** @dataProvider refusedRegularCommands */
+    public function testRegularRefusalPrecedesMutation(string $action, string $time, int $status): void
+    {
+        $request = Request::create('/admin/grille/'.$action, 'POST', [
+            'slotId' => 1, 'emissionId' => 2, 'startsAt' => '2026-09-15 '.$time,
+        ]);
+        $slots = $this->createMock(ProgrammationRuleSlotRepository::class);
+        $slots->method('find')->willReturn($this->regularSlot());
+        $emissions = $this->createMock(EmissionRepository::class);
+        $emissions->method('find')->willReturn($this->createEmission());
+        $service = $this->createMock(GridAssignmentService::class);
+        $service->expects(self::never())->method('assign');
+        $service->expects(self::never())->method('remove');
+        $dependencies = $this->regularDependencies(409 === $status ? true : null);
+
+        $response = 'assign' === $action
+            ? $this->controller->assign($request, $slots, $emissions, $service, ...$dependencies)
+            : $this->controller->remove($request, $slots, $service, ...$dependencies);
+
+        self::assertSame($status, $response->getStatusCode());
+    }
+
     public function testAssignReturns400WhenParametersAreMissing(): void
     {
         $response = $this->controller->assign(
             Request::create('/admin/grille/assign', 'POST'),
             $this->createMock(ProgrammationRuleSlotRepository::class),
             $this->createMock(EmissionRepository::class),
-            $this->createMock(GridAssignmentService::class)
+            $this->createMock(GridAssignmentService::class),
+            ...$this->regularDependencies()
         );
 
         self::assertSame(400, $response->getStatusCode());
@@ -1935,7 +2000,8 @@ class GrilleControllerTest extends KernelTestCase
             $request,
             $slotRepository,
             $emissionRepository,
-            $this->createMock(GridAssignmentService::class)
+            $this->createMock(GridAssignmentService::class),
+            ...$this->regularDependencies()
         );
 
         self::assertSame(404, $response->getStatusCode());
@@ -1971,7 +2037,8 @@ class GrilleControllerTest extends KernelTestCase
             $request,
             $slotRepository,
             $emissionRepository,
-            $this->createMock(GridAssignmentService::class)
+            $this->createMock(GridAssignmentService::class),
+            ...$this->regularDependencies()
         );
 
         self::assertSame(400, $response->getStatusCode());
@@ -1979,7 +2046,7 @@ class GrilleControllerTest extends KernelTestCase
 
     public function testAssignReturns400WhenServiceThrows(): void
     {
-        $slot = $this->createValidSlot();
+        $slot = $this->regularSlot();
         $emission = $this->createEmission();
 
         $slotRepository = $this->createMock(
@@ -2017,7 +2084,8 @@ class GrilleControllerTest extends KernelTestCase
             $request,
             $slotRepository,
             $emissionRepository,
-            $service
+            $service,
+            ...$this->regularDependencies(false)
         );
 
         self::assertSame(400, $response->getStatusCode());
@@ -2030,7 +2098,7 @@ class GrilleControllerTest extends KernelTestCase
 
     public function testAssignReturnsSuccessfulAssignment(): void
     {
-        $slot = $this->createValidSlot();
+        $slot = $this->regularSlot();
         $category = $this->createCategory();
         $emission = $this->createEmission();
 
@@ -2075,7 +2143,8 @@ class GrilleControllerTest extends KernelTestCase
             $request,
             $slotRepository,
             $emissionRepository,
-            $service
+            $service,
+            ...$this->regularDependencies(false)
         );
 
         self::assertSame(200, $response->getStatusCode());
@@ -2101,6 +2170,33 @@ class GrilleControllerTest extends KernelTestCase
      * ==========================================================
      */
 
+    public static function refusedLiveCommands(): iterable
+    {
+        yield 'preuve active' => [1, '10:00:00', 409];
+        yield 'origine incohérente' => [1, '10:15:00', 400];
+        yield 'fraction de seconde avant conversion' => [1, '08:00:00.500+00:00', 400];
+        yield 'rediffusion' => [2, '10:00:00', 400];
+    }
+
+    /** @dataProvider refusedLiveCommands */
+    public function testCreateLiveRefusesBeforeCreation(int $rank, string $time, int $status): void
+    {
+        $slots = $this->createMock(ProgrammationRuleSlotRepository::class);
+        $slots->method('find')->willReturn($this->regularSlot()->setBroadcastRank($rank));
+        $emissions = $this->createMock(EmissionRepository::class);
+        $emissions->expects(self::never())->method('findAutoGeneratedForSlotAndStartsAt');
+        $creator = $this->createMock(LiveEmissionCreator::class);
+        $creator->expects(self::never())->method('createFromSlot');
+        $assignment = $this->createMock(GridAssignmentService::class);
+        $assignment->expects(self::never())->method('assign');
+
+        $response = $this->controller->createLive(
+            Request::create('/admin/grille/create-live', 'POST', ['slotId' => 1, 'startsAt' => '2026-09-15 '.$time]),
+            $slots, $emissions, $creator, $assignment, ...$this->regularDependencies(409 === $status ? true : null)
+        );
+        self::assertSame($status, $response->getStatusCode());
+    }
+
     public function testCreateLiveReturns400WhenParametersAreMissing(): void
     {
         $response = $this->controller->createLive(
@@ -2108,7 +2204,8 @@ class GrilleControllerTest extends KernelTestCase
             $this->createMock(ProgrammationRuleSlotRepository::class),
             $this->createMock(EmissionRepository::class),
             $this->createMock(LiveEmissionCreator::class),
-            $this->createMock(GridAssignmentService::class)
+            $this->createMock(GridAssignmentService::class),
+            ...$this->regularDependencies()
         );
 
         self::assertSame(400, $response->getStatusCode());
@@ -2138,7 +2235,8 @@ class GrilleControllerTest extends KernelTestCase
             $slotRepository,
             $this->createMock(EmissionRepository::class),
             $this->createMock(LiveEmissionCreator::class),
-            $this->createMock(GridAssignmentService::class)
+            $this->createMock(GridAssignmentService::class),
+            ...$this->regularDependencies()
         );
 
         self::assertSame(404, $response->getStatusCode());
@@ -2170,7 +2268,8 @@ class GrilleControllerTest extends KernelTestCase
             $slotRepository,
             $this->createMock(EmissionRepository::class),
             $this->createMock(LiveEmissionCreator::class),
-            $this->createMock(GridAssignmentService::class)
+            $this->createMock(GridAssignmentService::class),
+            ...$this->regularDependencies()
         );
 
         self::assertSame(400, $response->getStatusCode());
@@ -2178,7 +2277,7 @@ class GrilleControllerTest extends KernelTestCase
 
     public function testCreateLiveReturns409WhenLiveEmissionAlreadyExists(): void
     {
-        $slot = $this->createValidSlot();
+        $slot = $this->regularSlot();
         $existingEmission = $this->createEmission();
 
         $slotRepository = $this->createMock(
@@ -2209,7 +2308,8 @@ class GrilleControllerTest extends KernelTestCase
             $slotRepository,
             $emissionRepository,
             $this->createMock(LiveEmissionCreator::class),
-            $this->createMock(GridAssignmentService::class)
+            $this->createMock(GridAssignmentService::class),
+            ...$this->regularDependencies(false)
         );
 
         self::assertSame(409, $response->getStatusCode());
@@ -2217,7 +2317,7 @@ class GrilleControllerTest extends KernelTestCase
 
     public function testCreateLiveReturns500WhenCreationFails(): void
     {
-        $slot = $this->createValidSlot();
+        $slot = $this->regularSlot();
 
         $slotRepository = $this->createMock(
             ProgrammationRuleSlotRepository::class
@@ -2257,7 +2357,8 @@ class GrilleControllerTest extends KernelTestCase
             $slotRepository,
             $emissionRepository,
             $liveCreator,
-            $this->createMock(GridAssignmentService::class)
+            $this->createMock(GridAssignmentService::class),
+            ...$this->regularDependencies(false)
         );
 
         self::assertSame(500, $response->getStatusCode());
@@ -2270,7 +2371,7 @@ class GrilleControllerTest extends KernelTestCase
 
     public function testCreateLiveReturnsSuccess(): void
     {
-        $slot = $this->createValidSlot();
+        $slot = $this->regularSlot();
         $emission = $this->createEmission();
 
         $slotRepository = $this->createMock(
@@ -2317,7 +2418,8 @@ class GrilleControllerTest extends KernelTestCase
             $slotRepository,
             $emissionRepository,
             $liveCreator,
-            $assignmentService
+            $assignmentService,
+            ...$this->regularDependencies(false)
         );
 
         self::assertSame(200, $response->getStatusCode());
@@ -2341,7 +2443,8 @@ class GrilleControllerTest extends KernelTestCase
         $response = $this->controller->remove(
             Request::create('/admin/grille/remove', 'POST'),
             $this->createMock(ProgrammationRuleSlotRepository::class),
-            $this->createMock(GridAssignmentService::class)
+            $this->createMock(GridAssignmentService::class),
+            ...$this->regularDependencies()
         );
 
         self::assertSame(400, $response->getStatusCode());
@@ -2367,7 +2470,8 @@ class GrilleControllerTest extends KernelTestCase
         $response = $this->controller->remove(
             $request,
             $slotRepository,
-            $this->createMock(GridAssignmentService::class)
+            $this->createMock(GridAssignmentService::class),
+            ...$this->regularDependencies()
         );
 
         self::assertSame(404, $response->getStatusCode());
@@ -2395,7 +2499,8 @@ class GrilleControllerTest extends KernelTestCase
         $response = $this->controller->remove(
             $request,
             $slotRepository,
-            $this->createMock(GridAssignmentService::class)
+            $this->createMock(GridAssignmentService::class),
+            ...$this->regularDependencies()
         );
 
         self::assertSame(400, $response->getStatusCode());
@@ -2403,7 +2508,7 @@ class GrilleControllerTest extends KernelTestCase
 
     public function testRemoveReturns400WhenServiceThrows(): void
     {
-        $slot = $this->createValidSlot();
+        $slot = $this->regularSlot();
 
         $slotRepository = $this->createMock(
             ProgrammationRuleSlotRepository::class
@@ -2433,7 +2538,8 @@ class GrilleControllerTest extends KernelTestCase
         $response = $this->controller->remove(
             $request,
             $slotRepository,
-            $assignmentService
+            $assignmentService,
+            ...$this->regularDependencies(false)
         );
 
         self::assertSame(400, $response->getStatusCode());
@@ -2445,7 +2551,7 @@ class GrilleControllerTest extends KernelTestCase
 
     public function testRemoveReturnsSuccess(): void
     {
-        $slot = $this->createValidSlot();
+        $slot = $this->regularSlot();
 
         $slotRepository = $this->createMock(
             ProgrammationRuleSlotRepository::class
@@ -2486,7 +2592,8 @@ class GrilleControllerTest extends KernelTestCase
         $response = $this->controller->remove(
             $request,
             $slotRepository,
-            $assignmentService
+            $assignmentService,
+            ...$this->regularDependencies(false)
         );
 
         self::assertSame(
@@ -4417,6 +4524,7 @@ class GrilleControllerTest extends KernelTestCase
             ->method('findOneActiveForOccurrence')
             ->willReturn($arbitration);
 
+        $entityManager->method('wrapInTransaction')->willReturnCallback(static fn (callable $change) => $change());
         $entityManager
             ->expects(self::once())
             ->method('remove')
@@ -4556,6 +4664,7 @@ class GrilleControllerTest extends KernelTestCase
             EntityManagerInterface::class
         );
 
+        $entityManager->method('wrapInTransaction')->willReturnCallback(static fn (callable $change) => $change());
         $entityManager
             ->expects(self::exactly(2))
             ->method('remove')
@@ -5086,9 +5195,10 @@ class GrilleControllerTest extends KernelTestCase
         yield 'dévalidation' => ['unpublish'];
     }
 
-    private function weekValidationForAction(bool $succeeds): GridWeekValidation
+    private function weekValidationForAction(bool $succeeds, bool $active = false): GridWeekValidation
     {
         $connection = $this->createMock(Connection::class);
+        $connection->method('fetchOne')->willReturn((int) $active);
         $connection->expects(self::once())->method('transactional')->willReturnCallback(
             static fn (callable $work) => $work($connection)
         );
@@ -5172,6 +5282,7 @@ class GrilleControllerTest extends KernelTestCase
 
             $expected = 'Semaine validée : 1 diffusion(s) créée(s), 1 mise(s) à jour.';
         } else {
+            $diffusions->expects(self::once())->method('hasDiffusionsBetween')->willReturn(true);
             $diffusions
                 ->method('findPublishedByWeek')
                 ->willReturn([$existing]);
@@ -5204,7 +5315,7 @@ class GrilleControllerTest extends KernelTestCase
             ? $this->controller->publishWeek('2026-09-17', $request, new GridManualValidationService(
                 $validation, $this->createGridViewBuilderForMode('draft'), $service
             ))
-            : $this->controller->unpublishWeek('2026-09-17', $request, $service, $validation);
+            : $this->controller->unpublishWeek('2026-09-17', $request, $service, $validation, new GridWeekProtection($validation, $diffusions));
 
         self::assertTrue(
             $response->isRedirect('/admin/grille/2026-09-15')
@@ -5237,10 +5348,17 @@ class GrilleControllerTest extends KernelTestCase
         $this->assertPublicationRefusal($action, false);
         if ('publish' === $action) {
             $this->assertPublicationRefusal($action, true);
+        } else {
+            $this->assertPublicationRefusal($action, false, true);
         }
     }
 
-    private function assertPublicationRefusal(string $action, bool $collision): void
+    public function testDashboardPublicationCollisionKeepsRefusalMessage(): void
+    {
+        $this->assertPublicationRefusal('publish', true, false, 'dashboard');
+    }
+
+    private function assertPublicationRefusal(string $action, bool $collision, bool $validatedHistory = false, ?string $returnTo = null): void
     {
         $drafts = $this->createMock(DiffusionDraftRepository::class);
         $diffusions = $this->createMock(DiffusionRepository::class);
@@ -5254,6 +5372,13 @@ class GrilleControllerTest extends KernelTestCase
             (new \ReflectionProperty($owner, 'id'))->setValue($owner, 1);
             $drafts->method('findPublishableByWeek')->willReturn([$owner, $this->publicationDraft($time)]);
             $diffusions->method('findByWeek')->willReturn([$existing]);
+        }
+        if ($validatedHistory) {
+            $historical = new \App\Entity\Diffusion();
+            (new \ReflectionProperty($historical, 'id'))->setValue($historical, 101);
+            $diffusions->expects(self::once())->method('hasDiffusionsBetween')->willReturn(true);
+            $diffusions->expects(self::once())->method('findPublishedByWeek')->willReturn([$historical]);
+            $drafts->expects(self::once())->method('findByPublishedDiffusionIds')->with([101])->willReturn([]);
         }
         $arbitrations = $this->createMock(GridSlotArbitrationRepository::class);
 
@@ -5308,16 +5433,15 @@ class GrilleControllerTest extends KernelTestCase
             '2026-09-17'
         );
 
-        $validation = $this->weekValidationForAction(false);
+        if (null !== $returnTo) {
+            $request->request->set('returnTo', $returnTo);
+        }
+        $validation = $this->weekValidationForAction(false, $validatedHistory);
         $response = 'publish' === $action
             ? $this->controller->publishWeek('2026-09-17', $request, new GridManualValidationService(
                 $validation, $this->createGridViewBuilderForMode('draft'), $service
             ))
-            : $this->controller->unpublishWeek('2026-09-17', $request, $service, $validation);
-
-        self::assertTrue(
-            $response->isRedirect('/admin/grille/2026-09-17')
-        );
+            : $this->controller->unpublishWeek('2026-09-17', $request, $service, $validation, new GridWeekProtection($validation, $diffusions));
 
         $session = $request->getSession();
 
@@ -5338,6 +5462,8 @@ class GrilleControllerTest extends KernelTestCase
             [],
             $session->getFlashBag()->get('success')
         );
+        self::assertTrue($response->isRedirect('dashboard' === $returnTo ? '/admin/' : '/admin/grille/2026-09-17'),
+            'Redirection obtenue : '.$response->getTargetUrl());
     }
 
     /** @dataProvider linkedDraftAvailability */
@@ -5544,7 +5670,7 @@ class GrilleControllerTest extends KernelTestCase
         $arbitrations = $this->createMock(GridSlotArbitrationRepository::class);
         $arbitrations->expects(self::once())->method('findOneActiveForOccurrence')
             ->with($primary, new \DateTimeImmutable('2026-09-15 10:00:00'))->willReturn(null);
-        $em = $this->createMock(EntityManagerInterface::class);
+        $em = $this->rescheduleManagerWithoutDrafts();
         if ('cancelOccurrence' === $action) {
             $em->method('wrapInTransaction')->willReturnCallback(
                 static function (callable $operation) use ($em): mixed {

@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Entity\Diffusion;
 use App\Entity\DiffusionDraft;
 use App\Entity\Emission;
+use App\Repository\DiffusionRepository;
 use App\Service\GridPublicationService;
 use App\Service\GridUnpublicationService;
+use App\Service\GridWeekProtection;
 use App\Service\GridWeekValidation;
 use App\Tests\Support\DoctrineTestTrait;
 use Doctrine\DBAL\Schema\Schema;
@@ -18,6 +21,72 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class GridWeekValidationIntegrationTest extends KernelTestCase
 {
     use DoctrineTestTrait;
+
+    public function testProtectionReadsOnlyTheRequestedRadioWeekWithoutChangingStoredState(): void
+    {
+        $this->bootDoctrine();
+        try {
+            $db = $this->entityManager->getConnection();
+            self::assertSame('test', self::$kernel->getEnvironment());
+            self::assertSame('symfony_test', $db->fetchOne('SELECT DATABASE()'));
+            $week = new \DateTimeImmutable('2099-03-24 00:00:00', new \DateTimeZone('Europe/Paris'));
+            $next = $week->modify('+7 days');
+            $active = $week->modify('-4 weeks');
+            $unpublished = $week->modify('-3 weeks');
+            $draftOnly = $week->modify('-2 weeks');
+            $bounds = [$active->format('Y-m-d'), $next->modify('+7 days')->format('Y-m-d')];
+            $snapshot = static fn (): array => [
+                $db->fetchAllAssociative('SELECT * FROM grid_week_validation WHERE week_start >= ? AND week_start < ? ORDER BY week_start', $bounds),
+                $db->fetchAllAssociative('SELECT * FROM diffusion WHERE horaire_diffusion >= ? AND horaire_diffusion < ? ORDER BY id', $bounds),
+                $db->fetchAllAssociative('SELECT * FROM diffusion_draft WHERE horaire_diffusion >= ? AND horaire_diffusion < ? ORDER BY id', $bounds),
+            ];
+            self::assertSame([[], [], []], $snapshot(), 'La période de test doit être vierge.');
+            $db->insert('grid_week_validation', ['week_start' => $active->format('Y-m-d'), 'validated' => 1, 'manual_revision' => 7]);
+            $db->insert('grid_week_validation', ['week_start' => $unpublished->format('Y-m-d'), 'validated' => 0, 'manual_revision' => 8]);
+            $emission = (new Emission())->setTitre('Protection hebdomadaire')->setKeyword('')
+                ->setDatepub(new \DateTime('2099-02-01'))->setRef('PHPUNIT')->setDuree(15)->setDescriptif('Test');
+            $this->entityManager->persist($emission);
+            $this->entityManager->persist((new DiffusionDraft())->setEmission($emission)->setNombreDiffusion(1)
+                ->setDraftType(DiffusionDraft::TYPE_MANUAL_SPECIAL)->setSchedule($draftOnly, 15));
+            foreach ([$unpublished, $week->modify('-1 second'), $next] as $i => $start) {
+                $this->entityManager->persist((new Diffusion())->setEmission($emission)->setNombreDiffusion($i + 1)
+                    ->setHoraireDiffusion(\DateTime::createFromImmutable($start))
+                    ->setPublicationStatus($i === 0 ? Diffusion::STATUS_UNPUBLISHED : Diffusion::STATUS_PUBLISHED));
+            }
+            $this->entityManager->flush();
+            $this->entityManager->clear();
+
+            $before = $snapshot();
+            $diffusions = static::getContainer()->get(DiffusionRepository::class);
+            $validation = static::getContainer()->get(GridWeekValidation::class);
+            // Independent witnesses: publication alone misses P03, proof alone misses P09.
+            self::assertTrue($validation->read($active)['validated']);
+            self::assertFalse($diffusions->hasDiffusionsBetween($active, $unpublished));
+            self::assertFalse($validation->read($next)['validated']);
+            self::assertTrue($diffusions->hasDiffusionsBetween($next, $next->modify('+7 days')));
+            self::assertFalse($diffusions->hasDiffusionsBetween($week, $next));
+            self::assertFalse($diffusions->hasDiffusionsBetween($unpublished, $draftOnly));
+            self::assertFalse($diffusions->hasDiffusionsBetween($draftOnly, $week->modify('-1 week')));
+
+            self::assertTrue(class_exists(GridWeekProtection::class), 'Contrat GridWeekProtection::isProtected() absent.');
+            $protection = new GridWeekProtection($validation, $diffusions);
+            foreach ([
+                'P03' => [$active, true],
+                'P07' => [$unpublished, false],
+                'P08' => [$draftOnly, false],
+                'P09' => [$week->modify('-1 second'), true],
+                'P10' => [$week, false],
+                'P11 Monday' => [$next->modify('-1 second'), false],
+                'P11 Tuesday' => [$next, true],
+            ] as $case => [$date, $expected]) {
+                self::assertSame($expected, $protection->isProtected($date), $case);
+                self::assertSame($expected, $protection->isProtected($date), $case . ' repeated');
+            }
+            self::assertSame($before, $snapshot(), 'P12 : aucune écriture persistée.');
+        } finally {
+            $this->closeEntityManager();
+        }
+    }
 
     public function testManualProofAndRevisionFollowTheExportableGrid(): void
     {

@@ -15,6 +15,9 @@ use App\Repository\DiffusionRepository;
 use App\Service\GridConflictDetector;
 use App\Service\GridOccurrenceProjectionService;
 use App\Service\GridViewBuilder;
+use App\Service\GridWeekProtection;
+use App\Service\GridWeekValidation;
+use Doctrine\DBAL\Connection;
 use App\Service\ProgrammationGridBuilder;
 use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
@@ -69,14 +72,15 @@ final class GridViewBuilderTest extends TestCase
             $this->diffusionRepository,
             $this->projectionService,
             $detector,
-            $this->categoriesRepository
+            $this->categoriesRepository,
+            new GridWeekProtection(new GridWeekValidation($this->createMock(Connection::class)), $this->diffusionRepository)
         );
     }
 
     public function testBuildUsesDraftModeAndReturnsSpecialCategories(): void
     {
-        $weekStart = new \DateTimeImmutable('2026-09-08');
-        $weekEnd = new \DateTimeImmutable('2026-09-15');
+        $weekStart = new \DateTimeImmutable('2026-09-08', new \DateTimeZone('Europe/Paris'));
+        $weekEnd = $weekStart->modify('+7 days');
 
         $segments = $this->emptyWeek();
 

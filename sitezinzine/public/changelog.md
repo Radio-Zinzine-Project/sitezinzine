@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.0.139] - 2026-12-xx
+## [1.0.139] - 2026-12-28
 ### Ajouts
 - Adoption de la licence GPL-3.0-or-later pour le code applicatif de Radio Zinzine.
   - Ajout du fichier `LICENSE`.
@@ -304,13 +304,27 @@
   - Vérification de l'affichage des rediffusions simples et multiples sur ordinateur et mobile.
   - Vérification de la disparition progressive des rediffusions au fil des passages.
 - Clôture et validation des lots 1 à 5 du chantier d'adaptation des occupations et de fiabilisation des conflits de programmation.
+### Validation et protection des semaines radiophoniques et suivi des validations
 - Blocage de la validation manuelle d'une semaine tant qu'un conflit de programmation effectif non résolu subsiste, qu'il soit régulier ou mixte.
 - Centralisation du contrôle des conflits dans un service de validation manuelle réutilisable, avec protection transactionnelle et conservation des mécanismes de republication automatique.
 - Désactivation visuelle et fonctionnelle du bouton de validation en présence de conflits, accompagnée d'un message explicatif.
 - Distinction des messages d'erreur entre conflits de programmation et collisions techniques de publication.
 - Actualisation automatique de la grille après tout retrait réussi d'une affectation, y compris sans propagation, avec conservation de la position de défilement.
 - Renforcement des tests unitaires, d'intégration, fonctionnels, Twig et JavaScript couvrant la validation, les conflits, les arbitrages et la suppression des programmations manuelles.
-
+- Mise en place d'un mécanisme commun de protection des semaines radiophoniques validées ou publiées, y compris les semaines validées devenues vides.
+- Sécurisation des mutations administratives de la grille et du parc à diffusion en fonction de l'état de protection des semaines et du contexte effectif d'intervention.
+- Fiabilisation des propagations entre semaines radiophoniques, avec conservation de la validation lors des republications automatiques sans conflit.
+- Révocation automatique de la validation en cas de conflit provoqué par une propagation légitime, sans perte des modifications ni incrémentation de la révision manuelle.
+- Ajout d'un module « Semaines en attente de validation » sur le tableau de bord administrateur.
+  - Sélection des semaines passées ou courantes précédemment validées ou publiées, désormais dévalidées et dépubliées, disposant encore de contenu publiable.
+  - Indication des conflits de programmation et désactivation du bouton de validation en leur présence.
+  - Accès direct à la grille.
+  - Réutilisation du processus de validation manuelle existant, sans validation automatique.
+  - Retour au tableau de bord et actualisation de la liste après validation réussie.
+  - Restriction du module aux administrateurs et super-administrateurs.
+  - Harmonisation visuelle des boutons et adaptation de l'affichage sur mobile.
+- Renforcement de la couverture automatisée des protections hebdomadaires, des propagations, des garanties transactionnelles et du tableau de bord.
+- Consolidation finale du lot 6 : 49 configurations PHPUnit réussies (685 assertions) et 50 tests Vitest réussis, sans échec ni erreur.
 
 
 ## [1.0.138] - 2026-12-01

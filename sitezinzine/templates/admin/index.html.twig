@@ -617,6 +617,27 @@
     margin: 0;
 }
 
+/* =========================================================
+   SEMAINES EN ATTENTE DE VALIDATION
+   ========================================================= */
+
+.admin-dashboard .pending-weeks-card .pending-emission-actions form button {
+    width: 100%;
+}
+
+.admin-dashboard .pending-weeks-card .pending-emission-actions .btn {
+    font-size: 1rem;
+}
+
+.admin-dashboard .pending-weeks-card button.btn.btn-secondary:disabled,
+.admin-dashboard .pending-weeks-card button.btn.btn-secondary:disabled:hover {
+    background: #a3a3a3;
+    border-color: #a3a3a3;
+    color: #1c1c1a;
+    cursor: not-allowed;
+    opacity: 1;
+}
+
 
 /* =========================================================
    RESPONSIVE — TABLETTE / PETIT DESKTOP
@@ -964,6 +985,38 @@
               {% endif %}
             </div>
           </div>
+          {% if pendingWeeks is not null %}
+            <div class="card pending-weeks-card">
+              <div class="card-body">
+                <h5 class="card-title">Semaines en attente de validation</h5>
+                {% if pendingWeeks is empty %}
+                  <p class="card-text">Aucune semaine en attente de validation.</p>
+                {% else %}
+                  <ul class="pending-emissions-list">
+                    {% for week in pendingWeeks %}
+                      {% set start = week.start|date('Y-m-d', false) %}
+                      <li class="pending-emission-item">
+                        <div class="pending-emission-content">
+                          <strong>Du mardi {{ week.start|date('d/m/Y', false) }} au lundi {{ week.end|date('d/m/Y', false) }}.</strong>
+                          {% if week.hasConflicts %}
+                            <span class="pending-emission-meta">Conflits de programmation à résoudre</span>
+                          {% endif %}
+                        </div>
+                        <div class="pending-emission-actions">
+                          <a class="btn btn-primary" href="{{ path('admin.grille.index', {startOfWeek: start}) }}">Consulter la grille</a>
+                          <form method="post" action="{{ path('admin.grille.publish', {startOfWeek: start}) }}" onsubmit="return confirm('Valider cette semaine ?');">
+                            <input type="hidden" name="_token" value="{{ csrf_token('publish_grid_week_' ~ start) }}">
+                            <input type="hidden" name="returnTo" value="dashboard">
+                            <button type="submit" class="btn btn-secondary"{% if week.hasConflicts %} disabled{% endif %}>Valider la semaine</button>
+                          </form>
+                        </div>
+                      </li>
+                    {% endfor %}
+                  </ul>
+                {% endif %}
+              </div>
+            </div>
+          {% endif %}
         </div>
         {# ===== Colonne droite : changelog ===== #}
         <div class="dashboard-right-column">

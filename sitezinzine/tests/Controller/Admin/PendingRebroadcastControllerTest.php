@@ -163,6 +163,71 @@ class PendingRebroadcastControllerTest extends WebTestCase
         );
     }
 
+    public static function refusedPoolMutations(): iterable
+    {
+        yield 'N-R01 empty validated week' => ['POST', '2099-01-20', 'validation'];
+        yield 'N-R02 published week' => ['DELETE', '2099-01-20', 'publication'];
+        yield 'N-R06 duplicate missing' => ['POST', null, null];
+        yield 'N-R06 delete missing' => ['DELETE', null, null];
+        yield 'N-R06 impossible date' => ['POST', '2099-02-30', null];
+        yield 'N-R06 invalid format' => ['DELETE', '20/01/2099', null];
+    }
+
+    /** @dataProvider refusedPoolMutations */
+    public function testPoolMutationRequiresEditableWeek(string $method, ?string $week, ?string $source): void
+    {
+        $admin = $this->createUser(['publication' === $source ? 'ROLE_SUPER_ADMIN' : 'ROLE_ADMIN']);
+        $emission = $this->createEmission();
+        $key = 'manual_'.$emission->getId();
+        $pending = (new PendingRebroadcast())->setEmission($emission)->setAssignmentGroupKey($key);
+        $this->entityManager->persist($pending);
+        $db = $this->entityManager->getConnection();
+        if ('validation' === $source) {
+            $db->insert('grid_week_validation', ['week_start' => $week, 'validated' => 1, 'manual_revision' => 7]);
+        } elseif ('publication' === $source) {
+            $this->entityManager->persist((new Diffusion())->setEmission($emission)
+                ->setSchedule(new \DateTime($week.' 14:00:00'), 60)->setNombreDiffusion(1)
+                ->setAssignmentGroupKey($key)->markAsPublished());
+        }
+        $this->entityManager->flush();
+        $id = $pending->getId();
+        $this->client->loginUser($admin);
+        $snapshot = static fn () => [
+            'pending' => $db->fetchAllAssociative('SELECT * FROM pending_rebroadcast WHERE emission_id = ? ORDER BY id', [$emission->getId()]),
+            'proof' => $db->fetchAssociative('SELECT * FROM grid_week_validation WHERE week_start = ?', ['2099-01-20']),
+            'diffusions' => $db->fetchAllAssociative('SELECT * FROM diffusion WHERE horaire_diffusion >= ? AND horaire_diffusion < ? ORDER BY id', ['2099-01-20', '2099-01-27']),
+        ];
+        $before = $snapshot();
+        self::assertSame([PendingRebroadcast::STATUS_PENDING], array_column($before['pending'], 'status'));
+        $state = static::getContainer()->get(\App\Service\GridWeekProtection::class)
+            ->state(new \DateTimeImmutable('2099-01-20', new \DateTimeZone('Europe/Paris')));
+        self::assertSame('validation' === $source, $state['isManuallyValidated']);
+        self::assertSame('publication' === $source, $state['hasPublishedDiffusions']);
+        if ('validation' === $source) {
+            $this->client->request('GET', '/admin/pending-rebroadcasts?weekStart='.$week);
+            self::assertResponseIsSuccessful();
+            $pool = json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+            self::assertContains($id, array_column($pool['items'], 'id'));
+            self::assertSame($before, $snapshot());
+        }
+
+        $url = '/admin/pending-rebroadcasts/'.$id.('POST' === $method ? '/duplicate' : '');
+        $this->client->request($method, $url.(null === $week ? '' : '?'.http_build_query(['weekStart' => $week])));
+        $response = $this->client->getResponse();
+        $this->entityManager->clear();
+        self::assertSame([
+            'http' => $source ? 409 : 400,
+            'json' => ['success' => false, 'error' => $source
+                ? 'Cette semaine est protégée et ne peut pas être modifiée.'
+                : 'Semaine affichée invalide.'],
+            'state' => $before,
+        ], [
+            'http' => $response->getStatusCode(),
+            'json' => json_decode($response->getContent(), true, 512, JSON_THROW_ON_ERROR),
+            'state' => $snapshot(),
+        ]);
+    }
+
     public function testDuplicatePendingRebroadcastCreatesIndependentPendingRebroadcast(): void
     {
         $admin = $this->createUser(['ROLE_ADMIN']);
@@ -186,7 +251,7 @@ class PendingRebroadcastControllerTest extends WebTestCase
 
         $this->client->request(
             'POST',
-            '/admin/pending-rebroadcasts/' . $originalId . '/duplicate'
+            '/admin/pending-rebroadcasts/' . $originalId . '/duplicate?weekStart=2099-01-20'
         );
 
         $this->assertResponseIsSuccessful();
@@ -268,7 +333,10 @@ class PendingRebroadcastControllerTest extends WebTestCase
         $rule->setHasAdditionalRebroadcast($optionEnabled);
         $this->entityManager->flush();
         $this->client->loginUser($admin);
-        $this->client->request('POST', '/admin/pending-rebroadcasts/' . $pendingId . '/duplicate');
+        $this->client->request('POST', '/admin/pending-rebroadcasts/' . $pendingId . '/duplicate?weekStart=2099-01-20');
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame('Un groupe régulier ne peut recevoir qu’une seule proposition supplémentaire.',
+            json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR)['error']);
         $this->entityManager->clear();
         $repository = $this->entityManager->getRepository(PendingRebroadcast::class);
         self::assertNotNull($repository->find($pendingId));
@@ -288,7 +356,7 @@ class PendingRebroadcastControllerTest extends WebTestCase
 
         $this->client->request(
             'POST',
-            '/admin/pending-rebroadcasts/999999999/duplicate'
+            '/admin/pending-rebroadcasts/999999999/duplicate?weekStart=2099-01-20'
         );
 
         $this->assertResponseStatusCodeSame(404);
@@ -324,7 +392,7 @@ class PendingRebroadcastControllerTest extends WebTestCase
 
         $this->client->request(
             'DELETE',
-            '/admin/pending-rebroadcasts/999999999'
+            '/admin/pending-rebroadcasts/999999999?weekStart=2099-01-20'
         );
 
         $this->assertResponseStatusCodeSame(404);
@@ -2126,7 +2194,7 @@ class PendingRebroadcastControllerTest extends WebTestCase
 
         $this->client->request(
             'DELETE',
-            '/admin/pending-rebroadcasts/' . $dismissedId
+            '/admin/pending-rebroadcasts/' . $dismissedId . '?weekStart=2099-01-20'
         );
 
         $this->assertResponseIsSuccessful();
@@ -2193,7 +2261,7 @@ class PendingRebroadcastControllerTest extends WebTestCase
 
         $this->client->request(
             'DELETE',
-            '/admin/pending-rebroadcasts/' . $pendingId
+            '/admin/pending-rebroadcasts/' . $pendingId . '?weekStart=2026-10-13'
         );
 
         $this->assertResponseIsSuccessful();
@@ -2263,7 +2331,7 @@ class PendingRebroadcastControllerTest extends WebTestCase
         // L'administrateur exclut volontairement cette occurrence.
         $this->client->request(
             'DELETE',
-            '/admin/pending-rebroadcasts/' . $pendingId
+            '/admin/pending-rebroadcasts/' . $pendingId . '?weekStart=2026-10-13'
         );
 
         $this->assertResponseIsSuccessful();

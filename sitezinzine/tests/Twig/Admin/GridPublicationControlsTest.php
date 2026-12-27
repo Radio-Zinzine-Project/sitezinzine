@@ -135,6 +135,7 @@ final class GridPublicationControlsTest extends TestCase
 
         return [
             'gridMode' => $mode, 'startOfWeek' => $week, 'canUnpublish' => 'publiée' === $state,
+            'isProtected' => $published, 'hasPublishedDiffusions' => $published, 'isManuallyValidated' => 'publiée' === $state,
             'hasOccupationConflicts' => in_array(true, array_column($items, 'hasConflict'), true),
             'daySegments' => $segments, 'manualDraftsByDay' => $manual, 'specialCategories' => [],
             'hasValidatedWeek' => $published, 'publicationPreview' => $published ? null : ['canPublish' => true],

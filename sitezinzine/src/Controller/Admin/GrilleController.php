@@ -20,10 +20,13 @@ use App\Service\GridAssignmentService;
 use App\Service\GridViewBuilder;
 use App\Service\GridUnpublicationService;
 use App\Service\GridWeekValidation;
+use App\Service\GridWeekProtection;
+use App\Service\GridWeekSynchronization;
 use App\Service\GridManualValidationService;
 use App\Exception\GridPublicationCollision;
 use App\Service\LiveEmissionCreator;
 use App\Service\ProgrammationGridBuilder;
+use App\Service\RadioWeek;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -37,6 +40,11 @@ use App\Service\GridPublicationService;
 #[IsGranted('ROLE_ADMIN')]
 class GrilleController extends AbstractController
 {
+    public function __construct(
+        private readonly GridWeekProtection $weekProtection,
+        private readonly GridWeekSynchronization $synchronization,
+    ) {}
+
     #[Route('', name: 'index_current', methods: ['GET'])]
     public function indexCurrent(
         GridViewBuilder $gridViewBuilder,
@@ -293,9 +301,9 @@ class GrilleController extends AbstractController
      * être dévalidée si toutes les Diffusions possèdent encore
      * leur Draft lié.
      */
-        $canUnpublish = false;
+        $canUnpublish = $gridView['isManuallyValidated'];
 
-        if (($gridView['gridMode'] ?? null) === 'diffusion') {
+        if ($gridView['hasPublishedDiffusions']) {
             $unpublicationPreview = $gridUnpublicationService->previewWeek(
                 $startImmutable
             );
@@ -320,7 +328,7 @@ class GrilleController extends AbstractController
      */
         $publicationPreview = null;
 
-        if (($gridView['gridMode'] ?? null) === 'draft') {
+        if (!$gridView['isProtected']) {
             $publicationPreview = $gridPublicationService->previewWeekPublication(
                 $startImmutable
             );
@@ -362,12 +370,17 @@ class GrilleController extends AbstractController
             throw $this->createNotFoundException('Date de semaine invalide.');
         }
 
+        $returnToDashboard = 'dashboard' === ($request->request->all()['returnTo'] ?? null);
         try {
             $result = $validation->validateWeek($weekStart);
         } catch (\DomainException | \LogicException $e) {
             $this->addFlash('danger', $e instanceof GridPublicationCollision
                 ? 'Impossible de valider la semaine. Un conflit technique de publication empêche la validation des diffusions.'
                 : $e->getMessage());
+
+            if ($returnToDashboard) {
+                return $this->redirectToRoute('admin.index');
+            }
 
             return $this->redirectToRoute('admin.grille.index', [
                 'startOfWeek' => $startOfWeek,
@@ -382,6 +395,10 @@ class GrilleController extends AbstractController
                 $result['updatedCount']
             )
         );
+
+        if ($returnToDashboard) {
+            return $this->redirectToRoute('admin.index');
+        }
 
         return $this->redirectToRoute('admin.grille.index', [
             'startOfWeek' => $result['weekStart']->format('Y-m-d'),
@@ -724,7 +741,10 @@ class GrilleController extends AbstractController
         Request $request,
         ProgrammationRuleSlotRepository $slotRepository,
         EmissionRepository $emissionRepository,
-        GridAssignmentService $gridAssignmentService
+        GridAssignmentService $gridAssignmentService,
+        ProgrammationGridBuilder $builder,
+        GridSlotArbitrationRepository $arbitrations,
+        GridWeekProtection $protection,
     ): JsonResponse {
         $slotId = $request->request->get('slotId');
         $emissionId = $request->request->get('emissionId');
@@ -737,17 +757,16 @@ class GrilleController extends AbstractController
         $slot = $slotRepository->find($slotId);
         $emission = $emissionRepository->find($emissionId);
 
-        if (!$slot instanceof ProgrammationRuleSlot || !$emission instanceof Emission) {
+        if (!$slot instanceof ProgrammationRuleSlot || $slot->isDeleted() || !$slot->isActive() || !$emission instanceof Emission) {
             return $this->json(['error' => 'Données invalides'], 404);
         }
 
         try {
-            $selectedDate = new \DateTimeImmutable($startsAt);
-        } catch (\Exception) {
-            return $this->json(['error' => 'Date invalide'], 400);
-        }
+            $selectedDate = $this->regularCommandOrigin($slot, $startsAt, true, $builder, $arbitrations, $protection);
+            if ($selectedDate instanceof JsonResponse) {
+                return $selectedDate;
+            }
 
-        try {
             $propagated = $gridAssignmentService->assign($slot, $emission, $selectedDate);
         } catch (\Throwable $e) {
             return $this->json(['error' => $e->getMessage()], 400);
@@ -768,7 +787,10 @@ class GrilleController extends AbstractController
         ProgrammationRuleSlotRepository $slotRepository,
         EmissionRepository $emissionRepository,
         LiveEmissionCreator $liveCreator,
-        GridAssignmentService $gridAssignmentService
+        GridAssignmentService $gridAssignmentService,
+        ProgrammationGridBuilder $builder,
+        GridSlotArbitrationRepository $arbitrations,
+        GridWeekProtection $protection,
     ): JsonResponse {
         $slotId = $request->request->get('slotId');
         $startsAt = $request->request->get('startsAt');
@@ -789,13 +811,21 @@ class GrilleController extends AbstractController
             ], 404);
         }
 
-        try {
-            $date = new \DateTimeImmutable($startsAt);
-        } catch (\Exception) {
+        $parsed = date_parse($startsAt);
+        if ($parsed['error_count'] || $parsed['warning_count'] || isset($parsed['relative'])
+            || false === $parsed['year'] || false === $parsed['hour'] || $parsed['fraction'] > 0) {
             return $this->json([
                 'success' => false,
                 'error' => 'Date invalide',
             ], 400);
+        }
+
+        if ($parsed['is_localtime']) {
+            $startsAt = (new \DateTimeImmutable($startsAt))->setTimezone(new \DateTimeZone('Europe/Paris'))->format('Y-m-d H:i:s');
+        }
+        $date = $this->regularCommandOrigin($slot, $startsAt, true, $builder, $arbitrations, $protection);
+        if ($date instanceof JsonResponse) {
+            return $date;
         }
 
         $existingAutoGenerated = $emissionRepository->findAutoGeneratedForSlotAndStartsAt($slot, $date);
@@ -829,7 +859,10 @@ class GrilleController extends AbstractController
     public function remove(
         Request $request,
         ProgrammationRuleSlotRepository $slotRepository,
-        GridAssignmentService $gridAssignmentService
+        GridAssignmentService $gridAssignmentService,
+        ProgrammationGridBuilder $builder,
+        GridSlotArbitrationRepository $arbitrations,
+        GridWeekProtection $protection,
     ): JsonResponse {
         $slotId = $request->request->get('slotId');
         $startsAt = $request->request->get('startsAt');
@@ -845,12 +878,11 @@ class GrilleController extends AbstractController
         }
 
         try {
-            $date = new \DateTimeImmutable($startsAt);
-        } catch (\Exception) {
-            return $this->json(['error' => 'Date invalide'], 400);
-        }
+            $date = $this->regularCommandOrigin($slot, $startsAt, false, $builder, $arbitrations, $protection);
+            if ($date instanceof JsonResponse) {
+                return $date;
+            }
 
-        try {
             $propagated = $gridAssignmentService->remove($slot, $date);
         } catch (\Throwable $e) {
             return $this->json(['error' => $e->getMessage()], 400);
@@ -860,6 +892,71 @@ class GrilleController extends AbstractController
             'success' => true,
             'propagated' => $propagated,
         ]);
+    }
+
+    private function regularCommandOrigin(
+        ProgrammationRuleSlot $slot,
+        string $startsAt,
+        bool $assign,
+        ProgrammationGridBuilder $builder,
+        GridSlotArbitrationRepository $arbitrations,
+        GridWeekProtection $protection,
+    ): \DateTimeImmutable|JsonResponse {
+        // Même représentation civile que les DATETIME de la règle et des drafts.
+        $origin = \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $startsAt);
+        if (!$origin || $origin->format('Y-m-d H:i:s') !== $startsAt) {
+            return $this->json(['error' => 'Date invalide'], 400);
+        }
+
+        $rule = $slot->getRule();
+        if (!$rule) {
+            return $this->json(['error' => 'Règle introuvable.'], 400);
+        }
+        if ($assign && 1 !== $slot->getBroadcastRank()) {
+            return $this->json(['error' => 'L’affectation doit se faire sur la première diffusion. Les rediffusions sont générées automatiquement.'], 400);
+        }
+
+        // assign() réapplique le décalage à la semaine de la première diffusion.
+        $week = RadioWeek::start($origin);
+        if (!$rule->isActive() || ($assign && 0 !== $slot->getWeekOffset())) {
+            return $this->json(['error' => 'Créneau invalide'], 400);
+        }
+        foreach ($builder->buildRuleOccurrencesForWeek($rule, $week, $week->modify('+7 days')) as $occurrence) {
+            if ($occurrence['slotId'] !== $slot->getId() || $occurrence['startsAt'] !== $startsAt) {
+                continue;
+            }
+
+            $arbitration = $arbitrations->findOneActiveForOccurrence($slot, $origin);
+            $moved = $arbitration?->isRescheduleAction() ? $arbitration->getRescheduledStartsAt() : null;
+            // Relire les composantes civiles en heure de Paris, sans décalage UTC.
+            $effective = new \DateTimeImmutable(($moved ?? $origin)->format('Y-m-d H:i:s'), new \DateTimeZone('Europe/Paris'));
+            if ($protection->isProtected($effective)) {
+                return $this->json([
+                    'success' => false,
+                    'error' => 'Cette semaine est protégée et ne peut pas être modifiée.',
+                ], 409);
+            }
+
+            return $origin;
+        }
+
+        return $this->json(['error' => 'Créneau invalide'], 400);
+    }
+
+    private function arbitrationRefusal(\DateTimeImmutable $origin, ?GridSlotArbitration $active = null): ?JsonResponse
+    {
+        // Dans les conflits, seule la projection est bloquante. La restauration
+        // depuis le créneau d'origine appelle cette garde sans projection.
+        $projection = $active?->isRescheduleAction() ? $active->getRescheduledStartsAt() : null;
+        $civil = new \DateTimeImmutable(($projection ?? $origin)->format('Y-m-d H:i:s'), new \DateTimeZone('Europe/Paris'));
+        if (!$this->weekProtection->isProtected($civil)) {
+            return null;
+        }
+
+        return $this->json([
+            'success' => false,
+            'error' => 'Cette semaine est protégée et ne peut pas être modifiée.',
+        ], 409);
     }
 
     #[Route('/reschedule-week', name: 'reschedule_week', methods: ['POST'])]
@@ -914,6 +1011,11 @@ class GrilleController extends AbstractController
                 'success' => false,
                 'error' => 'Règle introuvable pour ce créneau.',
             ], 400);
+        }
+
+        $active = $gridSlotArbitrationRepository->findOneActiveForOccurrence($slot, $originalStartsAt);
+        if ($refusal = $this->arbitrationRefusal($originalStartsAt, $active)) {
+            return $refusal;
         }
 
         $action = 'previous' === $direction
@@ -987,7 +1089,7 @@ class GrilleController extends AbstractController
             return $refusal;
         }
 
-        $this->applyRescheduleOperations($operations, $arbitrationGroupKey, $gridSlotArbitrationRepository, $em);
+        $this->applyRescheduleOperations($operations, $arbitrationGroupKey, $gridSlotArbitrationRepository, $em, $slot, $active);
         $em->flush();
 
         return $this->json([
@@ -1093,6 +1195,11 @@ class GrilleController extends AbstractController
             ], 400);
         }
 
+        $active = $gridSlotArbitrationRepository->findOneActiveForOccurrence($slot, $originalStartsAt);
+        if ($refusal = $this->arbitrationRefusal($originalStartsAt, $active)) {
+            return $refusal;
+        }
+
         $clickedWeekOffset = $slot->getWeekOffset() ?? 0;
         $anchorWeekStart = $this->getRadioWeekStart($originalStartsAt)
             ->modify(sprintf('-%d weeks', $clickedWeekOffset));
@@ -1195,7 +1302,7 @@ class GrilleController extends AbstractController
             return $refusal;
         }
 
-        $this->applyRescheduleOperations($operations, $arbitrationGroupKey, $gridSlotArbitrationRepository, $em);
+        $this->applyRescheduleOperations($operations, $arbitrationGroupKey, $gridSlotArbitrationRepository, $em, $slot, $active);
         $em->flush();
 
         return $this->json([
@@ -1272,11 +1379,13 @@ class GrilleController extends AbstractController
         array $operations,
         string $arbitrationGroupKey,
         GridSlotArbitrationRepository $repository,
-        EntityManagerInterface $em
+        EntityManagerInterface $em,
+        ProgrammationRuleSlot $selected,
+        ?GridSlotArbitration $active
     ): void {
         foreach ($operations as [$slot, $originalStart, $originalEnd, $action, $targetStart, $targetEnd]) {
-            $arbitration = $repository->findOneActiveForOccurrence($slot, $originalStart)
-                ?? new GridSlotArbitration();
+            $arbitration = $slot === $selected ? $active : $repository->findOneActiveForOccurrence($slot, $originalStart);
+            $arbitration ??= new GridSlotArbitration();
 
             $arbitration
                 ->setSlot($slot)
@@ -1348,6 +1457,11 @@ class GrilleController extends AbstractController
             ], 400);
         }
 
+        $active = $gridSlotArbitrationRepository->findOneActiveForOccurrence($slot, $originalStartsAt);
+        if ($refusal = $this->arbitrationRefusal($originalStartsAt, $active)) {
+            return $refusal;
+        }
+
         $clickedWeekOffset = $slot->getWeekOffset() ?? 0;
         $anchorWeekStart = $this->getRadioWeekStart($originalStartsAt)
             ->modify(sprintf('-%d weeks', $clickedWeekOffset));
@@ -1368,7 +1482,7 @@ class GrilleController extends AbstractController
         }
 
         $cancelledCount = $em->wrapInTransaction(function () use (
-            $slotsToCancel, $slot, $originalStartsAt, $anchorWeekStart,
+            $slotsToCancel, $slot, $originalStartsAt, $anchorWeekStart, $active,
             $programmationGridBuilder, $gridSlotArbitrationRepository,
             $arbitrationGroupKey, $rebroadcastStrategy, $assignmentService, $em
         ): int {
@@ -1406,8 +1520,9 @@ class GrilleController extends AbstractController
 
                 $linkedEndsAt = $linkedStartsAt->modify(sprintf('+%d minutes', $duration));
 
-                $arbitration = $gridSlotArbitrationRepository->findOneActiveForOccurrence($slotToCancel, $linkedStartsAt)
-                    ?? new GridSlotArbitration();
+                $arbitration = $slotToCancel === $slot ? $active
+                    : $gridSlotArbitrationRepository->findOneActiveForOccurrence($slotToCancel, $linkedStartsAt);
+                $arbitration ??= new GridSlotArbitration();
 
                 $arbitration
                     ->setSlot($slotToCancel)
@@ -1592,6 +1707,10 @@ class GrilleController extends AbstractController
             ], 404);
         }
 
+        if ($refusal = $this->arbitrationRefusal($originalDate, $arbitration)) {
+            return $refusal;
+        }
+
         $arbitrationsToRemove = [$arbitration];
 
         if ($restoreLinkedRebroadcasts) {
@@ -1683,6 +1802,10 @@ class GrilleController extends AbstractController
             ], 404);
         }
 
+        if ($refusal = $this->arbitrationRefusal($originalDate)) {
+            return $refusal;
+        }
+
         $arbitrationsToRestore = [$arbitration];
 
         if ($restoreLinkedRebroadcasts) {
@@ -1695,13 +1818,32 @@ class GrilleController extends AbstractController
             }
         }
 
+        $dates = [];
+        $moved = [];
         foreach ($arbitrationsToRestore as $item) {
-            if ($item instanceof GridSlotArbitration) {
-                $em->remove($item);
+            if (!$item instanceof GridSlotArbitration || !$item->getOriginalStartsAt()) {
+                continue;
+            }
+            $dates[] = $item->getOriginalStartsAt();
+            if ($item->isRescheduleAction() && $item->getRescheduledStartsAt()) {
+                $dates[] = $item->getRescheduledStartsAt();
+                $moved[] = ['slotId' => $item->getSlot()->getId(), 'startsAt' => $item->getOriginalStartsAt()];
             }
         }
 
-        $em->flush();
+        $this->synchronization->synchronize($em, $dates, static function () use ($em, $arbitrationsToRestore, $moved): void {
+            if ($moved) {
+                $drafts = $em->getRepository(DiffusionDraft::class)->findRegularDraftsBySlotAndStartsAtPairs($moved);
+                foreach ($drafts as $draft) {
+                    $draft->setPublishedDiffusion(null);
+                }
+            }
+            foreach ($arbitrationsToRestore as $item) {
+                if ($item instanceof GridSlotArbitration) {
+                    $em->remove($item);
+                }
+            }
+        });
 
         return $this->json([
             'success' => true,
@@ -1828,6 +1970,7 @@ class GrilleController extends AbstractController
         Request $request,
         GridUnpublicationService $gridUnpublicationService,
         GridWeekValidation $validation,
+        GridWeekProtection $protection,
     ): Response {
         if (!$this->isCsrfTokenValid(
             'unpublish_grid_week_' . $startOfWeek,
@@ -1843,7 +1986,14 @@ class GrilleController extends AbstractController
         }
 
         try {
-            $result = $validation->changeManually($weekStart, false, $gridUnpublicationService->unpublishWeek(...));
+            $result = $validation->changeManually($weekStart, false, static function (\DateTimeImmutable $week) use ($protection, $gridUnpublicationService): array {
+                $state = $protection->state($week);
+                if ($state['isManuallyValidated'] && !$state['hasPublishedDiffusions']) {
+                    return ['weekStart' => $week, 'unpublishedDiffusionCount' => 0, 'restoredDraftCount' => 0];
+                }
+
+                return $gridUnpublicationService->unpublishWeek($week);
+            });
         } catch (\DomainException | \LogicException $e) {
             $this->addFlash('danger', $e->getMessage());
 

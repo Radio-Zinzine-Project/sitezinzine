@@ -337,7 +337,7 @@ final class RegularPendingVisibilityTest extends FunctionalTestCase
         $before = $this->pendingRows($group);
         self::assertCount(1, $before);
         self::assertSame('pending', $before[0]['status']);
-        $this->client->request('DELETE', '/admin/pending-rebroadcasts/' . $group['pending']->getId());
+        $this->client->request('DELETE', '/admin/pending-rebroadcasts/' . $group['pending']->getId() . '?weekStart=2099-01-20');
         self::assertResponseIsSuccessful();
         $data = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
         self::assertTrue($data['success']);

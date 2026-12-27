@@ -152,7 +152,7 @@ class LiveEmissionCreator
         return $category->getEditeur();
     }
 
-    private function resolveManualLiveDuration(Categories $category): int
+    public function resolveManualLiveDuration(Categories $category): int
     {
         $duration = $category->getDuree();
 

@@ -20,8 +20,7 @@ class GridAssignmentService
         private readonly DiffusionDraftRepository $draftRepository,
         private readonly PendingRebroadcastRepository $pendingRebroadcastRepository,
         private readonly GridSlotArbitrationRepository $arbitrationRepository,
-        private readonly GridUnpublicationService $unpublicationService,
-        private readonly GridPublicationService $publicationService,
+        private readonly GridWeekSynchronization $synchronization,
         private readonly EntityManagerInterface $em,
     ) {}
 
@@ -133,40 +132,7 @@ class GridAssignmentService
 
                 $affectedWeeks = array_values($weeksByDate);
 
-                /*
-             * ==========================================================
-             * 3. IDENTIFIER LES SEMAINES DÉJÀ PUBLIÉES
-             * ==========================================================
-             */
-                $publishedWeeks = [];
-
-                foreach ($affectedWeeks as $weekStart) {
-                    $preview = $this->unpublicationService
-                        ->previewWeek($weekStart);
-
-                    if ($preview['publishedDiffusionCount'] === 0) {
-                        continue;
-                    }
-
-                    if (!$preview['canUnpublish']) {
-                        throw new \DomainException(sprintf(
-                            'Impossible de modifier l’affectation : la semaine du %s ne peut pas être dévalidée automatiquement.',
-                            $weekStart->format('d/m/Y')
-                        ));
-                    }
-
-                    $publishedWeeks[] = $weekStart;
-                }
-
-                /*
-             * ==========================================================
-             * 4. DÉVALIDER LES SEMAINES PUBLIÉES
-             * ==========================================================
-             */
-                foreach ($publishedWeeks as $weekStart) {
-                    $this->unpublicationService
-                        ->applyWeekUnpublication($weekStart);
-                }
+                $protectedWeeks = $this->synchronization->unpublishAffected($affectedWeeks);
 
                 /*
              * ==========================================================
@@ -316,29 +282,7 @@ class GridAssignmentService
                 */
                 $this->em->flush();
 
-                /*
-                * ==========================================================
-                * 9. REPUBLIER LES SEMAINES INITIALEMENT PUBLIÉES
-                * ==========================================================
-                */
-                foreach ($publishedWeeks as $weekStart) {
-                    $preview = $this->publicationService
-                        ->previewWeekPublication($weekStart);
-
-                    if ($preview['hasBlockingConflicts']) {
-                        throw new \DomainException(sprintf(
-                            'Impossible de republier la semaine du %s : des conflits bloquants subsistent.',
-                            $weekStart->format('d/m/Y')
-                        ));
-                    }
-
-                    if (!$preview['canPublish']) {
-                        continue;
-                    }
-
-                    $this->publicationService
-                        ->applyWeekPublication($weekStart);
-                }
+                $this->synchronization->republishAfterFlush($protectedWeeks);
 
                 return true;
             }
@@ -483,37 +427,7 @@ class GridAssignmentService
                 $assignmentGroupKey,
                 $affectedWeeks
             ): bool {
-                $publishedWeeks = [];
-
-                /*
-             * Prévalidation de toutes les semaines publiées.
-             */
-                foreach ($affectedWeeks as $weekStart) {
-                    $preview = $this->unpublicationService
-                        ->previewWeek($weekStart);
-
-                    if ($preview['publishedDiffusionCount'] === 0) {
-                        continue;
-                    }
-
-                    if (!$preview['canUnpublish']) {
-                        throw new \DomainException(sprintf(
-                            'Impossible de supprimer l’affectation : la semaine du %s ne peut pas être dévalidée automatiquement.',
-                            $weekStart->format('d/m/Y')
-                        ));
-                    }
-
-                    $publishedWeeks[] = $weekStart;
-                }
-
-                /*
-             * Dévalidation des semaines initialement publiées.
-             * Les Diffusions historiques restent en base.
-             */
-                foreach ($publishedWeeks as $weekStart) {
-                    $this->unpublicationService
-                        ->applyWeekUnpublication($weekStart);
-                }
+                $protectedWeeks = $this->synchronization->unpublishAffected($affectedWeeks);
 
                 /*
              * Suppression des Drafts du groupe.
@@ -553,28 +467,7 @@ class GridAssignmentService
              */
                 $this->em->flush();
 
-                /*
-             * Republier uniquement les semaines qui étaient
-             * publiées avant la suppression.
-             */
-                foreach ($publishedWeeks as $weekStart) {
-                    $preview = $this->publicationService
-                        ->previewWeekPublication($weekStart);
-
-                    if ($preview['hasBlockingConflicts']) {
-                        throw new \DomainException(sprintf(
-                            'Impossible de republier la semaine du %s : des conflits bloquants subsistent.',
-                            $weekStart->format('d/m/Y')
-                        ));
-                    }
-
-                    if (!$preview['canPublish']) {
-                        continue;
-                    }
-
-                    $this->publicationService
-                        ->applyWeekPublication($weekStart);
-                }
+                $this->synchronization->republishAfterFlush($protectedWeeks);
 
                 return $assignmentGroupKey !== null
                     && $assignmentGroupKey !== '';

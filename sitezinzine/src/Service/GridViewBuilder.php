@@ -26,20 +26,21 @@ final class GridViewBuilder
         private readonly GridOccurrenceProjectionService $gridOccurrenceProjectionService,
         private readonly GridConflictDetector $gridConflictDetector,
         private readonly CategoriesRepository $categoriesRepository,
+        private readonly GridWeekProtection $protection,
     ) {}
 
     public function build(\DateTimeImmutable $weekStart, \DateTimeImmutable $weekEnd): array
     {
-        $hasValidatedWeek = $this->diffusionRepository->hasDiffusionsBetween($weekStart, $weekEnd);
-
-        $mode = $hasValidatedWeek ? 'diffusion' : 'draft';
+        $state = $this->protection->state($weekStart);
+        $mode = $state['hasPublishedDiffusions'] ? 'diffusion' : 'draft';
 
         $grid = $this->prepareOccupations($weekStart, $weekEnd, $mode);
 
-        return $grid + [
+        return $grid + $state + [
             'hasOccupationConflicts' => $this->hasOccupationConflicts($grid['daySegments'], $grid['manualDraftsByDay']),
             'specialCategories' => $this->findSpecialCategories(),
-            'hasValidatedWeek' => $hasValidatedWeek,
+            // Clé historique : présence de publications, indépendamment de la preuve manuelle.
+            'hasValidatedWeek' => $state['hasPublishedDiffusions'],
             'gridMode' => $mode,
         ];
     }

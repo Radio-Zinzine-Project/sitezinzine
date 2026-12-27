@@ -1249,6 +1249,42 @@ class GridDraftControllerTest extends WebTestCase
         );
     }
 
+    public function testManualCreationsStopAtProofBeforePlacement(): void
+    {
+        $db = $this->createMock(\Doctrine\DBAL\Connection::class);
+        $db->expects(self::exactly(2))->method('fetchOne')->with(self::anything(), ['2099-07-28'])->willReturn(1);
+        $diffusions = $this->createMock(\App\Repository\DiffusionRepository::class);
+        $diffusions->expects(self::never())->method('hasDiffusionsBetween');
+        $protection = new \App\Service\GridWeekProtection(new \App\Service\GridWeekValidation($db), $diffusions);
+        $placement = $this->createMock(\App\Service\GridPlacementConflictService::class);
+        $placement->expects(self::never())->method('hasBlockingRegularOverlap');
+        $placement->expects(self::never())->method('findBlockingDraftOverlaps');
+        $creator = $this->createMock(\App\Service\LiveEmissionCreator::class);
+        $creator->expects(self::never())->method('createManualForCategory');
+        $creator->expects(self::never())->method('resolveManualLiveDuration');
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->expects(self::never())->method('persist');
+        $em->expects(self::never())->method('flush');
+        $controller = new \App\Controller\Admin\GridDraftController();
+        $controller->setContainer(static::getContainer());
+        $emissions = $this->createMock(\App\Repository\EmissionRepository::class);
+        $emissions->method('find')->willReturn((new Emission())->setDuree(15));
+        $categories = $this->createMock(\App\Repository\CategoriesRepository::class);
+        $categories->method('find')->willReturn((new Categories())->setActive(true)->setSoftDelete(false));
+        $manual = $controller->createManual(
+            \Symfony\Component\HttpFoundation\Request::create('/admin/grid-drafts/manual', 'POST',
+                ['emissionId' => 1, 'startsAt' => '2099-08-03 23:45:00']),
+            $emissions, $em, $placement, $protection, static::getContainer()->get(\App\Service\PendingRebroadcastService::class)
+        );
+        $live = $controller->createManualLive(
+            \Symfony\Component\HttpFoundation\Request::create('/admin/grid-drafts/manual-live', 'POST',
+                ['categoryId' => 1, 'startsAt' => '2099-08-04T00:45:00+03:00']),
+            $categories, $creator, $em, $protection, $placement
+        );
+        self::assertSame(409, $manual->getStatusCode());
+        self::assertSame(409, $live->getStatusCode());
+    }
+
     public function testCreateManualRejectsValidatedWeekWithoutCreatingDraft(): void
     {
         $admin = $this->createUser(['ROLE_ADMIN']);
@@ -1294,7 +1330,7 @@ class GridDraftControllerTest extends WebTestCase
 
         $this->assertFalse($data['success']);
         $this->assertSame(
-            'Impossible de modifier une semaine validée.',
+            'Cette semaine est protégée et ne peut pas être modifiée.',
             $data['error']
         );
 
@@ -3012,12 +3048,9 @@ class GridDraftControllerTest extends WebTestCase
         $admin = $this->createUser(['ROLE_ADMIN']);
         $categorie = $this->createCategorie();
 
-        $liveEmissionCreator = $this->createMock(
-            \App\Service\LiveEmissionCreator::class
-        );
-
-        $liveEmissionCreator
-            ->method('createManualForCategory')
+        $liveEmissionCreator = $this->getMockBuilder(\App\Service\LiveEmissionCreator::class)
+            ->disableOriginalConstructor()->onlyMethods(['createManualForCategory'])->getMock();
+        $liveEmissionCreator->expects(self::once())->method('createManualForCategory')
             ->willThrowException(
                 new \RuntimeException('Erreur de création test')
             );
@@ -3075,12 +3108,9 @@ class GridDraftControllerTest extends WebTestCase
 
         $emissionId = $emission->getId();
 
-        $liveEmissionCreator = $this->createMock(
-            \App\Service\LiveEmissionCreator::class
-        );
-
-        $liveEmissionCreator
-            ->method('createManualForCategory')
+        $liveEmissionCreator = $this->getMockBuilder(\App\Service\LiveEmissionCreator::class)
+            ->disableOriginalConstructor()->onlyMethods(['createManualForCategory'])->getMock();
+        $liveEmissionCreator->expects(self::once())->method('createManualForCategory')
             ->willReturn($emission);
 
         static::getContainer()->set(
@@ -3503,31 +3533,9 @@ class GridDraftControllerTest extends WebTestCase
             60
         );
 
-        $liveEmission = new \App\Entity\Emission();
-
-        $liveEmission
-            ->setTitre('Direct conflit ' . uniqid())
-            ->setDescriptif('Direct utilisé pour le test de conflit')
-            ->setDuree(60)
-            ->setUrl('https://test.com/live-conflict')
-            ->setDatepub(new \DateTime())
-            ->setUpdatedat(new \DateTime())
-            ->setKeyword('live-conflict')
-            ->setRef('LIVE-CONFLICT-' . uniqid())
-            ->setCategorie($categorie)
-            ->setIsAutoGenerated(false)
-            ->setIsPendingCompletion(false);
-
-        $this->entityManager->persist($liveEmission);
-        $this->entityManager->flush();
-
-        $liveEmissionCreator = $this->createMock(
-            \App\Service\LiveEmissionCreator::class
-        );
-
-        $liveEmissionCreator
-            ->method('createManualForCategory')
-            ->willReturn($liveEmission);
+        $liveEmissionCreator = $this->getMockBuilder(\App\Service\LiveEmissionCreator::class)
+            ->disableOriginalConstructor()->onlyMethods(['createManualForCategory'])->getMock();
+        $liveEmissionCreator->expects(self::never())->method('createManualForCategory');
 
         static::getContainer()->set(
             \App\Service\LiveEmissionCreator::class,
@@ -3717,15 +3725,9 @@ class GridDraftControllerTest extends WebTestCase
     {
         $admin = $this->createUser(['ROLE_ADMIN']);
         $categorie = $this->createCategorie();
-        $emission = $this->createEmission();
-
-        $liveEmissionCreator = $this->createMock(
-            \App\Service\LiveEmissionCreator::class
-        );
-
-        $liveEmissionCreator
-            ->method('createManualForCategory')
-            ->willReturn($emission);
+        $liveEmissionCreator = $this->getMockBuilder(\App\Service\LiveEmissionCreator::class)
+            ->disableOriginalConstructor()->onlyMethods(['createManualForCategory'])->getMock();
+        $liveEmissionCreator->expects(self::never())->method('createManualForCategory');
 
         static::getContainer()->set(
             \App\Service\LiveEmissionCreator::class,
@@ -3899,19 +3901,16 @@ class GridDraftControllerTest extends WebTestCase
     public function testCreateManualLiveUsesSixtyMinutesWhenEmissionDurationIsZero(): void
     {
         $admin = $this->createUser(['ROLE_ADMIN']);
-        $categorie = $this->createCategorie();
+        $categorie = $this->createCategorie()->setDuree(0);
         $emission = $this->createEmission();
 
         $emission->setDuree(0);
 
         $this->entityManager->flush();
 
-        $liveEmissionCreator = $this->createMock(
-            \App\Service\LiveEmissionCreator::class
-        );
-
-        $liveEmissionCreator
-            ->method('createManualForCategory')
+        $liveEmissionCreator = $this->getMockBuilder(\App\Service\LiveEmissionCreator::class)
+            ->disableOriginalConstructor()->onlyMethods(['createManualForCategory'])->getMock();
+        $liveEmissionCreator->expects(self::once())->method('createManualForCategory')
             ->willReturn($emission);
 
         static::getContainer()->set(
@@ -4116,7 +4115,7 @@ class GridDraftControllerTest extends WebTestCase
 
         $this->client->loginUser($admin);
         $this->requestJson('/admin/grid-drafts/delete', [
-            'draftId' => $parentId,
+            'draftId' => $rebroadcastIds[0],
             'deleteMode' => 'rebroadcasts',
         ]);
         $this->assertResponseIsSuccessful();

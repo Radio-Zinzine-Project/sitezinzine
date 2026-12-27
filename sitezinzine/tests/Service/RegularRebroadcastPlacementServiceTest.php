@@ -54,7 +54,11 @@ final class RegularRebroadcastPlacementServiceTest extends TestCase
             $this->draftRepository,
             $this->diffusionRepository,
             $this->placementConflictService,
-            $this->entityManager
+            $this->entityManager,
+            new \App\Service\GridWeekProtection(
+                new \App\Service\GridWeekValidation($this->createMock(\Doctrine\DBAL\Connection::class)),
+                $this->diffusionRepository
+            )
         );
     }
 
@@ -962,11 +966,11 @@ final class RegularRebroadcastPlacementServiceTest extends TestCase
     );
 
     $weekStart = new \DateTimeImmutable(
-        '2026-10-06 00:00:00'
+        '2026-10-06 00:00:00', new \DateTimeZone('Europe/Paris')
     );
 
     $weekEnd = new \DateTimeImmutable(
-        '2026-10-13 00:00:00'
+        '2026-10-13 00:00:00', new \DateTimeZone('Europe/Paris')
     );
 
     $this->diffusionRepository
@@ -1017,8 +1021,8 @@ public function testPlaceChecksTargetWeekAndAllowsDraftWeek(): void
 
     $startsAt = new \DateTimeImmutable('2026-10-10 14:00:00');
 
-    $weekStart = new \DateTimeImmutable('2026-10-06 00:00:00');
-    $weekEnd = new \DateTimeImmutable('2026-10-13 00:00:00');
+    $weekStart = new \DateTimeImmutable('2026-10-06 00:00:00', new \DateTimeZone('Europe/Paris'));
+    $weekEnd = new \DateTimeImmutable('2026-10-13 00:00:00', new \DateTimeZone('Europe/Paris'));
 
     $this->diffusionRepository
         ->expects(self::once())

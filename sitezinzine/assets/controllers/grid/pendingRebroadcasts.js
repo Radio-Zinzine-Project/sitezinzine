@@ -384,7 +384,7 @@ export async function duplicatePendingRebroadcast(event) {
 
     try {
         const response = await fetch(
-            `/admin/pending-rebroadcasts/${pendingRebroadcastId}/duplicate`,
+            `/admin/pending-rebroadcasts/${pendingRebroadcastId}/duplicate?${new URLSearchParams({ weekStart: this.weekStartValue })}`,
             {
                 method: 'POST',
                 headers: {
@@ -477,7 +477,7 @@ export async function deletePendingRebroadcast(event) {
 
     try {
         const response = await fetch(
-            `/admin/pending-rebroadcasts/${pendingRebroadcastId}`,
+            `/admin/pending-rebroadcasts/${pendingRebroadcastId}?${new URLSearchParams({ weekStart: this.weekStartValue })}`,
             {
                 method: 'DELETE',
                 headers: {
@@ -618,13 +618,14 @@ function buildPendingRebroadcastCard(controller, item) {
         ? ''
         : `data-pending-rebroadcast-id="${safePendingId}"`
 
-    const duplicateAction = isNonRegular
+    const readonly = controller.isReadonly()
+    const duplicateAction = readonly ? 'disabled' : isNonRegular
         ? 'disabled title="Duplication des émissions non régulières à venir"'
         : `data-pending-rebroadcast-id="${safePendingId}"
            data-action="click->grid#duplicatePendingRebroadcast"
            title="Créer une autre rediffusion en attente"`
 
-    const deleteAction = isNonRegular
+    const deleteAction = readonly ? 'disabled' : isNonRegular
         ? 'disabled title="Suppression des émissions non régulières à venir"'
         : `data-pending-rebroadcast-id="${safePendingId}"
            data-action="click->grid#deletePendingRebroadcast"

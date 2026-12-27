@@ -12,7 +12,9 @@ use App\Repository\PendingRebroadcastRepository;
 use App\Repository\CategoriesRepository;
 use App\Repository\DiffusionDraftRepository;
 use App\Repository\EmissionRepository;
-use App\Repository\DiffusionRepository;
+use App\Repository\GridSlotArbitrationRepository;
+use App\Service\GridWeekProtection;
+use App\Service\GridWeekSynchronization;
 use App\Service\LiveEmissionCreator;
 use App\Service\GridPlacementConflictService;
 use App\Service\PendingRebroadcastService;
@@ -32,6 +34,29 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[IsGranted('ROLE_ADMIN')]
 class GridDraftController extends AbstractController
 {
+    private function manualCreationDate(string $raw): \DateTimeImmutable
+    {
+        $date = new \DateTimeImmutable($raw);
+        if (!date_parse($raw)['is_localtime']) {
+            return $date;
+        }
+
+        // Un instant zoné est ramené à l'heure civile de Paris avant stockage DATETIME.
+        return new \DateTimeImmutable($date->setTimezone(new \DateTimeZone('Europe/Paris'))->format('Y-m-d H:i:s'));
+    }
+
+    private function manualCreationRefusal(\DateTimeImmutable $startsAt, GridWeekProtection $protection): ?JsonResponse
+    {
+        $civil = new \DateTimeImmutable($startsAt->format('Y-m-d H:i:s'), new \DateTimeZone('Europe/Paris'));
+        if (!$protection->isProtected($civil)) {
+            return null;
+        }
+
+        return $this->json([
+            'success' => false,
+            'error' => 'Cette semaine est protégée et ne peut pas être modifiée.',
+        ], 409);
+    }
 
 
     #[Route('/manual', name: 'manual_create', methods: ['POST'])]
@@ -40,7 +65,7 @@ class GridDraftController extends AbstractController
         EmissionRepository $emissionRepository,
         EntityManagerInterface $em,
         GridPlacementConflictService $placementConflictService,
-        DiffusionRepository $diffusionRepository,
+        GridWeekProtection $protection,
         PendingRebroadcastService $pendingRebroadcastService
     ): JsonResponse {
         $emissionId = $request->request->get('emissionId');
@@ -69,7 +94,7 @@ class GridDraftController extends AbstractController
         }
 
         try {
-            $startsAt = new \DateTimeImmutable($startsAtRaw);
+            $startsAt = $this->manualCreationDate($startsAtRaw);
         } catch (\Exception) {
             return $this->json([
                 'success' => false,
@@ -108,31 +133,8 @@ class GridDraftController extends AbstractController
             ], 400);
         }
 
-        /*
-        * Protection des semaines radiophoniques validées.
-        *
-        * Une semaine commence le mardi à 00:00
-        * et se termine le mardi suivant à 00:00
-        * (borne de fin exclusive).
-        */
-        $dayOfWeek = (int) $startsAt->format('N');
-
-        $daysSinceTuesday = ($dayOfWeek + 5) % 7;
-
-        $weekStart = $startsAt
-            ->setTime(0, 0, 0)
-            ->modify(sprintf('-%d days', $daysSinceTuesday));
-
-        $weekEnd = $weekStart->modify('+7 days');
-
-        if ($diffusionRepository->hasDiffusionsBetween(
-            $weekStart,
-            $weekEnd
-        )) {
-            return $this->json([
-                'success' => false,
-                'error' => 'Impossible de modifier une semaine validée.',
-            ], 409);
+        if ($refusal = $this->manualCreationRefusal($startsAt, $protection)) {
+            return $refusal;
         }
 
         /*
@@ -293,6 +295,7 @@ class GridDraftController extends AbstractController
         CategoriesRepository $categoriesRepository,
         LiveEmissionCreator $liveEmissionCreator,
         EntityManagerInterface $em,
+        GridWeekProtection $protection,
         GridPlacementConflictService $placementConflictService
     ): JsonResponse {
         $categoryId = $request->request->get('categoryId');
@@ -315,7 +318,7 @@ class GridDraftController extends AbstractController
         }
 
         try {
-            $startsAt = new \DateTimeImmutable($startsAtRaw);
+            $startsAt = $this->manualCreationDate($startsAtRaw);
         } catch (\Exception) {
             return $this->json([
                 'success' => false,
@@ -331,20 +334,11 @@ class GridDraftController extends AbstractController
             ], 400);
         }
 
-        try {
-            $emission = $liveEmissionCreator->createManualForCategory($category, $startsAt);
-        } catch (\Throwable $e) {
-            return $this->json([
-                'success' => false,
-                'error' => $e->getMessage(),
-            ], 400);
+        if ($refusal = $this->manualCreationRefusal($startsAt, $protection)) {
+            return $refusal;
         }
 
-        $duration = (int) ($emission->getDuree() ?? 0);
-        if ($duration < 1) {
-            $duration = 60;
-        }
-
+        $duration = $liveEmissionCreator->resolveManualLiveDuration($category);
         $endsAt = $startsAt->modify(sprintf('+%d minutes', $duration));
         if ($placementConflictService->hasBlockingRegularOverlap(
             $startsAt,
@@ -380,6 +374,15 @@ class GridDraftController extends AbstractController
                     $overlaps
                 ),
             ], 409);
+        }
+
+        try {
+            $emission = $liveEmissionCreator->createManualForCategory($category, $startsAt);
+        } catch (\Throwable $e) {
+            return $this->json([
+                'success' => false,
+                'error' => $e->getMessage(),
+            ], 400);
         }
 
         $draft = new DiffusionDraft();
@@ -419,7 +422,8 @@ class GridDraftController extends AbstractController
         EntityManagerInterface $em,
         NonRegularGroupMutation $groupMutation,
         GridUnpublicationService $unpublicationService,
-        GridPublicationService $publicationService
+        GridPublicationService $publicationService,
+        GridWeekProtection $protection
     ): JsonResponse {
         $data = json_decode($request->getContent(), true);
 
@@ -460,7 +464,7 @@ class GridDraftController extends AbstractController
         }
         $operation = function (bool $locked = false) use (
             $draftId, $deleteMode, $draftRepository, $pendingRepository, $pendingRebroadcastService, $em, $owner,
-            $unpublicationService, $publicationService
+            $unpublicationService, $publicationService, $protection
         ): JsonResponse {
             if ($locked) {
                 // A binding/routing lookup before the transaction is not authoritative.
@@ -496,6 +500,10 @@ class GridDraftController extends AbstractController
                     'success' => false,
                     'error' => 'Ce draft ne peut pas être supprimé via cette action',
                 ], 403);
+            }
+
+            if ($refusal = $this->manualCreationRefusal($draft->getHoraireDiffusion(), $protection)) {
+                return $refusal;
             }
 
             $draftsToDelete = [$draft];
@@ -763,7 +771,8 @@ class GridDraftController extends AbstractController
         Request $request,
         DiffusionDraftRepository $draftRepository,
         EntityManagerInterface $em,
-        GridPlacementConflictService $placementConflictService
+        GridPlacementConflictService $placementConflictService,
+        GridWeekProtection $protection
     ): JsonResponse {
         $draftId = $request->request->getInt('draftId');
         $startsAt = $request->request->get('startsAt');
@@ -798,6 +807,10 @@ class GridDraftController extends AbstractController
                 'success' => false,
                 'error' => 'Date invalide.',
             ], 400);
+        }
+
+        if ($refusal = $this->manualCreationRefusal($draft->getHoraireDiffusion(), $protection)) {
+            return $refusal;
         }
 
         $groupKey = $draft->getAssignmentGroupKey();
@@ -931,7 +944,10 @@ class GridDraftController extends AbstractController
         Request $request,
         DiffusionDraftRepository $draftRepository,
         EntityManagerInterface $em,
-        GridPlacementConflictService $placementConflictService
+        GridPlacementConflictService $placementConflictService,
+        GridSlotArbitrationRepository $arbitrations,
+        GridWeekProtection $protection,
+        GridWeekSynchronization $synchronization
     ): JsonResponse {
         $data = json_decode($request->getContent(), true);
 
@@ -985,6 +1001,19 @@ class GridDraftController extends AbstractController
                 'success' => false,
                 'error' => 'Émission introuvable.',
             ], 404);
+        }
+
+        // Seule la représentation active porte le draft de la première diffusion.
+        $source = $parentDraft->getHoraireDiffusion();
+        $slot = $parentDraft->getSlot();
+        if ($slot) {
+            $decision = $arbitrations->findOneActiveForOccurrence($slot, $source);
+            if ($decision?->isRescheduleAction()) {
+                $source = $decision->getRescheduledStartsAt() ?? $source;
+            }
+        }
+        if ($refusal = $this->manualCreationRefusal($source, $protection)) {
+            return $refusal;
         }
 
         $duration = (int) (
@@ -1113,7 +1142,6 @@ class GridDraftController extends AbstractController
                 ->setAssignmentGroupKey($groupKey)
                 ->setSchedule($startsAt, $duration);
 
-            $em->persist($draft);
             $createdDrafts[] = $draft;
         }
 
@@ -1124,23 +1152,14 @@ class GridDraftController extends AbstractController
             ], 400);
         }
 
-        /*
-     * On enregistre d'abord les nouvelles rediffusions afin qu'elles
-     * soient incluses dans la requête de renumérotation du groupe.
-     */
-        $em->flush();
-
-        /*
-     * Les rangs réguliers restent intacts.
-     * Seules les rediffusions ponctuelles sont renumérotées
-     * chronologiquement après les régulières.
-     */
-        $this->renumberRegularGroupManualRebroadcasts(
-            $groupKey,
-            $draftRepository
-        );
-
-        $em->flush();
+        $dates = $this->rebroadcastDates($createdDrafts, $groupDrafts);
+        $synchronization->synchronize($em, $dates, function () use ($em, $createdDrafts, $groupKey, $draftRepository): void {
+            foreach ($createdDrafts as $draft) {
+                $em->persist($draft);
+            }
+            $em->flush();
+            $this->renumberRegularGroupManualRebroadcasts($groupKey, $draftRepository);
+        });
 
         return $this->json([
             'success' => true,
@@ -1231,13 +1250,29 @@ class GridDraftController extends AbstractController
         }
     }
 
+    /** Les rediffusions déjà programmées après une insertion peuvent changer de rang. */
+    private function rebroadcastDates(array $created, array $existing): array
+    {
+        $dates = array_map(static fn (DiffusionDraft $draft) => $draft->getHoraireDiffusion(), $created);
+        $first = min($dates);
+        foreach ($existing as $draft) {
+            if ($draft->getDraftType() === DiffusionDraft::TYPE_MANUAL_REBROADCAST && $draft->getHoraireDiffusion() >= $first) {
+                $dates[] = $draft->getHoraireDiffusion();
+            }
+        }
+
+        return $dates;
+    }
+
     #[Route('/rebroadcasts', name: 'rebroadcasts_create', methods: ['POST'])]
     public function createRebroadcasts(
         Request $request,
         DiffusionDraftRepository $draftRepository,
         EntityManagerInterface $em,
         GridPlacementConflictService $placementConflictService,
-        PendingRebroadcastService $pendingRebroadcastService
+        PendingRebroadcastService $pendingRebroadcastService,
+        GridWeekProtection $protection,
+        GridWeekSynchronization $synchronization
     ): JsonResponse {
         $data = json_decode($request->getContent(), true);
 
@@ -1274,6 +1309,10 @@ class GridDraftController extends AbstractController
             ], 400);
         }
 
+        if ($refusal = $this->manualCreationRefusal($parentDraft->getHoraireDiffusion(), $protection)) {
+            return $refusal;
+        }
+
         $emission = $parentDraft->getEmission();
 
         $duration = (int) (
@@ -1289,7 +1328,6 @@ class GridDraftController extends AbstractController
 
         if (!$groupKey) {
             $groupKey = 'manual_' . $parentDraft->getId();
-            $parentDraft->setAssignmentGroupKey($groupKey);
         }
 
         $existingGroupDrafts = $draftRepository->findBy([
@@ -1368,7 +1406,6 @@ class GridDraftController extends AbstractController
                 ->setAssignmentGroupKey($groupKey)
                 ->setSchedule($startsAt, $duration);
 
-            $em->persist($draft);
             $createdDrafts[] = $draft;
         }
 
@@ -1379,19 +1416,20 @@ class GridDraftController extends AbstractController
             ], 400);
         }
 
-        $save = function () use ($em, $groupKey, $draftRepository, $pendingRebroadcastService, $emission): void {
+        $dates = $this->rebroadcastDates($createdDrafts, $existingGroupDrafts);
+        $synchronization->synchronize($em, $dates, function () use (
+            $em, $createdDrafts, $parentDraft, $groupKey, $draftRepository, $pendingRebroadcastService, $emission
+        ): void {
+            if (!$parentDraft->getAssignmentGroupKey()) {
+                $parentDraft->setAssignmentGroupKey($groupKey);
+            }
+            foreach ($createdDrafts as $draft) {
+                $em->persist($draft);
+            }
             $em->flush();
             $this->renumberDraftGroupChronologically($groupKey, $draftRepository);
             $pendingRebroadcastService->removeRedundantForNonRegularGroup($emission, $groupKey);
-            $em->flush();
-        };
-
-        if (str_starts_with($groupKey, 'rule_')) {
-            $save();
-        } else {
-            // Save the new passages and remove the obsolete proposal atomically.
-            $em->wrapInTransaction($save);
-        }
+        });
 
         return $this->json([
             'success' => true,
