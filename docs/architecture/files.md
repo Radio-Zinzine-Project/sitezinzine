@@ -2,7 +2,7 @@
 
 [Accueil](README.md) · [Dictionnaire](search-index.md)
 
-Chemins relatifs à la racine Git. État du code local lu le 4 novembre 2026, y compris les fichiers de tests présents localement. Les dépendances/callers ci-dessous sont des références statiques (imports, classes, templates), pas un graphe d’exécution exhaustif. Les services injectés par Symfony, les paramètres de configuration et les associations ORM complètent ce graphe. Une référence depuis un test peut servir de fixture.
+Chemins relatifs à la racine Git. Révision ciblée de la version 1.0.139 (`52feda2`). Les dépendances et les appelants sont des repères statiques. Les tests cités peuvent utiliser une classe comme fixture. L’inventaire est sélectif.
 
 ## Controllers
 
@@ -31,7 +31,7 @@ Chemins relatifs à la racine Git. État du code local lu le 4 novembre 2026, y 
 
 **Points importants :**
 
-- ROLE_USER ; fiches à compléter de l’utilisateur ou de tous les utilisateurs pour le super-admin ; autres données de tableau de bord.
+- `ROLE_USER` donne accès à l’accueil. Les fiches à finaliser sont limitées à l’utilisateur, sauf pour le super-administrateur. Pour `ROLE_ADMIN` et les rôles qui en héritent, `index()` complète les semaines de `weeksAwaitingValidation()` avec `hasDraftConflicts()`. [index.html.twig](../../sitezinzine/templates/admin/index.html.twig) conserve le journal et les fiches à finaliser, ouvre la grille et propose la validation avec `returnTo=dashboard`. Un conflit laisse la semaine visible et désactive le bouton.
 
 **Tests associés :**
 
@@ -67,7 +67,7 @@ Chemins relatifs à la racine Git. État du code local lu le 4 novembre 2026, y 
 
 **Points importants :**
 
-- ROLE_EDITOR ; valid et softDelete modifiés ; suppression logique via DELETE.
+- `ROLE_EDITOR`. La modération vérifie un jeton CSRF propre à l’action et à l’annonce pour valider, invalider ou supprimer logiquement.
 
 **Tests associés :**
 
@@ -141,41 +141,6 @@ Chemins relatifs à la racine Git. État du code local lu le 4 novembre 2026, y 
 **Tests associés :**
 
 - [sitezinzine/tests/Controller/Admin/CategorieTagImageControllerTest.php](../../sitezinzine/tests/Controller/Admin/CategorieTagImageControllerTest.php)
-
-### sitezinzine/src/Controller/Admin/DiffusionController.php
-
-[Ouvrir le fichier](../../sitezinzine/src/Controller/Admin/DiffusionController.php)
-
-**Rôle :** Fournit un CRUD direct des Diffusion indépendant de la validation de grille.
-
-**Fonctionnalités principales :**
-
-- Préfixe de classe `/admin/diffusion`, préfixe de nom `admin.diffusion.`.
-- `/admin/diffusion/` — `admin.diffusion.index` ; GET → `DiffusionController::index()`.
-- `/admin/diffusion/create` — `admin.diffusion.create` ; GET, POST → `DiffusionController::new()`.
-- `/admin/diffusion/{id}` — `admin.diffusion.show` ; GET → `DiffusionController::show()`.
-- `/admin/diffusion/{id}/edit` — `admin.diffusion.edit` ; GET, POST → `DiffusionController::edit()`.
-- `/admin/diffusion/{id}` — `admin.diffusion.delete` ; POST → `DiffusionController::delete()`.
-
-
-**Dépend principalement de :**
-
-- [sitezinzine/src/Entity/Diffusion.php](../../sitezinzine/src/Entity/Diffusion.php)
-- [sitezinzine/src/Form/DiffusionType.php](../../sitezinzine/src/Form/DiffusionType.php)
-- [sitezinzine/src/Repository/DiffusionRepository.php](../../sitezinzine/src/Repository/DiffusionRepository.php)
-
-**Utilisé notamment par :**
-
-- Routage HTTP : [routes.yaml](../../sitezinzine/config/routes.yaml) et attributs de la classe.
-
-
-**Points importants :**
-
-- IsGranted ROLE_ADMIN et ROLE_SUPER_ADMIN cumulés ; suppression physique avec CSRF ; création directe sans draft associé possible.
-
-**Tests associés :**
-
-- [sitezinzine/tests/Controller/Admin/DiffusionControllerTest.php](../../sitezinzine/tests/Controller/Admin/DiffusionControllerTest.php)
 
 ### sitezinzine/src/Controller/Admin/EditeurController.php
 
@@ -341,7 +306,7 @@ edit() : replace() pour nouvel upload, reprocess() si état éditorial MP3 chang
 
 **Points importants :**
 
-group() délègue à GridGroupConsultation, partagé avec la route Diffusion. delete() refuse TYPE_REGULAR ; single d’une supplémentaire délègue restoreToPoolIfEligible() avec exclusions. Gardes et groupes manuels décrits dans le domaine grille.
+group() délègue à GridGroupConsultation, partagé avec la route Diffusion. delete() refuse TYPE_REGULAR ; single d’une supplémentaire délègue restoreToPoolIfEligible() avec exclusions. Gardes et groupes manuels décrits dans le domaine grille. Le contrôle direct porte sur le passage sélectionné pour supprimer ou déplacer, et sur la source pour ajouter des rediffusions. Les créations de rediffusions appellent `GridWeekSynchronization`. La suppression non régulière gère séparément les semaines du groupe, dépublie puis republie les survivants éligibles.
 
 
 **Tests associés :**
@@ -404,7 +369,9 @@ group() délègue à GridGroupConsultation, partagé avec la route Diffusion. de
 
 **Points importants :**
 
-cancelOccurrence() retire les affectations via GridAssignmentService dans la même transaction que les arbitrages ; keep/R2 isolée compactent les rangs concrets, cancel de R1 retire le groupe. Aucun gel passé. restoreOccurrence() retire les arbitrages sans recréer les affectations. Publication/dévalidation gardent leurs services transactionnels.
+`ROLE_ADMIN`. Les arbitrages contrôlent la semaine effective du report actif ou celle de l’origine. Une intervention directe protégée renvoie 409. `cancelOccurrence()` retire les affectations et écrit les arbitrages dans la même transaction. L’annulation collective de R1 dépublie aussi les passages liés. Une annulation isolée compacte les rangs concrets sans modifier les slots. La restauration de l’occurrence ne recrée pas l’affectation.
+
+`publishWeek()` et `unpublishWeek()` vérifient le jeton CSRF. La première délègue à `GridManualValidationService`. La seconde passe par `GridWeekValidation::changeManually()` et peut lever une validation vide sans demander la dépublication de lignes inexistantes.
 
 
 **Tests associés :**
@@ -516,7 +483,7 @@ Expose lecture, duplication, placement et suppression JSON du Parc à rediffusio
 
 **Points importants :**
 
-index() charge les groupes en lot, contrôle weekStart explicite et appelle RegularPendingVisibility si contexte présent. previousDiffusions filtre le couple émission/groupe, priorité published liée puis draft courant pour unpublished ; aucun dédoublonnage date/rang. duplicate() refuse rule_. DELETE conserve dismissed.
+index() charge les groupes en lot, contrôle weekStart explicite et appelle RegularPendingVisibility et NonRegularPendingVisibility si contexte présent. previousDiffusions filtre le couple émission/groupe, priorité published liée puis draft courant pour unpublished ; aucun dédoublonnage date/rang. duplicate() refuse rule_. DELETE conserve dismissed. Pour `duplicate()` et `delete()`, `checkMutationWeek()` exige la semaine affichée dans `weekStart` (400 si invalide, 409 si protégée). Le placement daté contrôle sa destination dans `RegularRebroadcastPlacementService`.
 
 
 **Tests associés :**
@@ -806,7 +773,7 @@ Liste les comptes, modifie les rôles, approuve les inscriptions et désactive l
 
 **Points importants :**
 
-- Une proposition est créée non validée et non supprimée ; la modération est séparée.
+- Une proposition est créée non validée et non supprimée ; la modération est séparée. Liste et détail appliquent le même prédicat de [AnnonceRepository.php](../../sitezinzine/src/Repository/AnnonceRepository.php) sur la validité, la suppression logique et la date de fin, inclusive jusqu’à la fin du dernier jour civil parisien.
 
 **Tests associés :**
 
@@ -930,7 +897,7 @@ Liste les comptes, modifie les rôles, approuve les inscriptions et désactive l
 
 **Points importants :**
 
-- Recherche filtrée côté repository ; thèmes associés et dernières diffusions ; utilise la pagination et le lecteur Twig.
+- `show()` refuse d’abord une émission supprimée (404). Une émission active sans thème garde sa fiche, ses six dernières diffusions au maximum, le partage et les contrôles audio disponibles. [show.html.twig](../../sitezinzine/templates/home/show.html.twig) omet le thème et les recommandations associées en son absence. Ordre des images : émission, catégorie, thème, puis `emission-zinzine.jpg`.
 
 **Tests associés :**
 
@@ -940,7 +907,7 @@ Liste les comptes, modifie les rôles, approuve les inscriptions et désactive l
 
 [Ouvrir le fichier](../../sitezinzine/src/Controller/HomeController.php)
 
-**Rôle :** Rend l’accueil, le programme, les pages éditoriales, les événements et Infos Soir.
+**Rôle :** Rend l’accueil, le programme, les pages éditoriales, les événements et Infos Soir. Pour `/programme?date=AAAA-MM-JJ`, `programme()` normalise la période à Paris et borne les archives par `earliestPublishedCivilTime()`. Une date invalide ou une période inaccessible redirige vers le programme courant.
 
 **Fonctionnalités principales :**
 
@@ -976,7 +943,7 @@ Liste les comptes, modifie les rôles, approuve les inscriptions et désactive l
 
 **Points importants :**
 
-- Accueil : PublicDailyScheduleBuilder et SiteImageRepository (playlist_day/playlist_night). Programme hebdomadaire : PublicScheduleBuilder. Aucun repli actuel sur une date fixe.
+- L’accueil utilise `PublicDailyScheduleBuilder` et `SiteImageRepository` pour les playlists. Le programme utilise `PublicScheduleBuilder::buildPeriod()` sur huit jours civils.
 
 **Tests associés :**
 
@@ -1323,11 +1290,9 @@ Aucun test direct ou référence statique de test identifié ; consulter les cou
 
 **Utilisé notamment par :**
 
-- [sitezinzine/src/Controller/Admin/DiffusionController.php](../../sitezinzine/src/Controller/Admin/DiffusionController.php)
 - [sitezinzine/src/Entity/DiffusionDraft.php](../../sitezinzine/src/Entity/DiffusionDraft.php)
 - [sitezinzine/src/Entity/Emission.php](../../sitezinzine/src/Entity/Emission.php)
 - [sitezinzine/src/Entity/ProgrammationRuleSlot.php](../../sitezinzine/src/Entity/ProgrammationRuleSlot.php)
-- [sitezinzine/src/Form/DiffusionType.php](../../sitezinzine/src/Form/DiffusionType.php)
 - [sitezinzine/src/Repository/DiffusionRepository.php](../../sitezinzine/src/Repository/DiffusionRepository.php)
 - [sitezinzine/src/Repository/EmissionRepository.php](../../sitezinzine/src/Repository/EmissionRepository.php)
 - [sitezinzine/src/Service/GridPublicationService.php](../../sitezinzine/src/Service/GridPublicationService.php)
@@ -1345,14 +1310,12 @@ Aucun test direct ou référence statique de test identifié ; consulter les cou
 
 **Tests associés :**
 
-- [sitezinzine/tests/Controller/Admin/DiffusionControllerTest.php](../../sitezinzine/tests/Controller/Admin/DiffusionControllerTest.php)
 - [sitezinzine/tests/Controller/Admin/EmissionControllerTest.php](../../sitezinzine/tests/Controller/Admin/EmissionControllerTest.php)
 - [sitezinzine/tests/Controller/Admin/GrilleControllerTest.php](../../sitezinzine/tests/Controller/Admin/GrilleControllerTest.php)
 - [sitezinzine/tests/Controller/EmissionShowControllerTest.php](../../sitezinzine/tests/Controller/EmissionShowControllerTest.php)
 - [sitezinzine/tests/Entity/DiffusionDraftTest.php](../../sitezinzine/tests/Entity/DiffusionDraftTest.php)
 - [sitezinzine/tests/Entity/DiffusionTest.php](../../sitezinzine/tests/Entity/DiffusionTest.php)
 - [sitezinzine/tests/Entity/EmissionTest.php](../../sitezinzine/tests/Entity/EmissionTest.php)
-- [sitezinzine/tests/Form/DiffusionTypeTest.php](../../sitezinzine/tests/Form/DiffusionTypeTest.php)
 - [sitezinzine/tests/Functional/ProgrammationRuleWorkflowTest.php](../../sitezinzine/tests/Functional/ProgrammationRuleWorkflowTest.php)
 - [sitezinzine/tests/Integration/GridPublicationCycleTest.php](../../sitezinzine/tests/Integration/GridPublicationCycleTest.php)
 - [sitezinzine/tests/Integration/GridPublicationServiceTest.php](../../sitezinzine/tests/Integration/GridPublicationServiceTest.php)
@@ -1521,7 +1484,6 @@ Aucun test direct ou référence statique de test identifié ; consulter les cou
 - [sitezinzine/src/Entity/PendingRebroadcast.php](../../sitezinzine/src/Entity/PendingRebroadcast.php)
 - [sitezinzine/src/Entity/Theme.php](../../sitezinzine/src/Entity/Theme.php)
 - [sitezinzine/src/Entity/User.php](../../sitezinzine/src/Entity/User.php)
-- [sitezinzine/src/Form/DiffusionType.php](../../sitezinzine/src/Form/DiffusionType.php)
 - [sitezinzine/src/Form/EmissionType.php](../../sitezinzine/src/Form/EmissionType.php)
 - [sitezinzine/src/Normalizer/PaginationNormalizer.php](../../sitezinzine/src/Normalizer/PaginationNormalizer.php)
 - [sitezinzine/src/Repository/CategoriesRepository.php](../../sitezinzine/src/Repository/CategoriesRepository.php)
@@ -1549,7 +1511,6 @@ Aucun test direct ou référence statique de test identifié ; consulter les cou
 **Tests associés :**
 
 - [sitezinzine/tests/Controller/API/EmissionsControllerTest.php](../../sitezinzine/tests/Controller/API/EmissionsControllerTest.php)
-- [sitezinzine/tests/Controller/Admin/DiffusionControllerTest.php](../../sitezinzine/tests/Controller/Admin/DiffusionControllerTest.php)
 - [sitezinzine/tests/Controller/Admin/EmissionControllerTest.php](../../sitezinzine/tests/Controller/Admin/EmissionControllerTest.php)
 - [sitezinzine/tests/Controller/Admin/GridDraftControllerTest.php](../../sitezinzine/tests/Controller/Admin/GridDraftControllerTest.php)
 - [sitezinzine/tests/Controller/Admin/GrilleControllerTest.php](../../sitezinzine/tests/Controller/Admin/GrilleControllerTest.php)
@@ -2072,7 +2033,6 @@ Occurrence en attente de placement : émission, groupe et date de création, san
 - [sitezinzine/tests/Controller/Admin/AnnonceAdminControllerTest.php](../../sitezinzine/tests/Controller/Admin/AnnonceAdminControllerTest.php)
 - [sitezinzine/tests/Controller/Admin/CategorieControllerTest.php](../../sitezinzine/tests/Controller/Admin/CategorieControllerTest.php)
 - [sitezinzine/tests/Controller/Admin/CategorieTagImageControllerTest.php](../../sitezinzine/tests/Controller/Admin/CategorieTagImageControllerTest.php)
-- [sitezinzine/tests/Controller/Admin/DiffusionControllerTest.php](../../sitezinzine/tests/Controller/Admin/DiffusionControllerTest.php)
 - [sitezinzine/tests/Controller/Admin/EditeurControllerTest.php](../../sitezinzine/tests/Controller/Admin/EditeurControllerTest.php)
 - [sitezinzine/tests/Controller/Admin/EmissionControllerTest.php](../../sitezinzine/tests/Controller/Admin/EmissionControllerTest.php)
 - [sitezinzine/tests/Controller/Admin/EvenementControllerTest.php](../../sitezinzine/tests/Controller/Admin/EvenementControllerTest.php)
@@ -2115,7 +2075,7 @@ Occurrence en attente de placement : émission, groupe et date de création, san
 
 **Fonctionnalités principales :**
 
-- Méthodes déclarées : `findUpcomingAnnonces()`, `findUpcomingAnnoncesQuery()`, `findAllDesc()`, `findAllDescQuery()`, `findOldAnnonces()`.
+- Méthodes déclarées : `findUpcomingAnnonces()`, `findUpcomingAnnoncesQuery()`, `findPublicById()`, `publicVisibilityQueryBuilder()`, `findAllDesc()`, `findAllDescQuery()`, `findOldAnnonces()`.
 
 **Dépend principalement de :**
 
@@ -2269,7 +2229,7 @@ Occurrence en attente de placement : émission, groupe et date de création, san
 
 **Fonctionnalités principales :**
 
-- Méthodes déclarées : `findLatest()`, `findByWeek()`, `hasDiffusionsBetween()`, `findAllAtHoraire()`, `findMaxNumbersBeforeForEmissionIds()`, `countPublishedBeforeForEmissionIds()`, `findPublishedByWeek()`, `findLatestByEmission()`, `findAllByEmission()`, `findForPoolByGroupKeys()`, `findByAssignmentGroupKey()`, `findPublishedByAssignmentGroupKey()`, `countPublishedBeforeForAssignmentGroupKeys()`, `countPublishedBeforeByEmissionAndGroup()`, `countPublishedByEmission()`, `findPublishedHistoryForEmissionIds()`.
+- Méthodes déclarées : `earliestPublishedCivilTime()`, `findLatest()`, `findByWeek()`, `hasDiffusionsBetween()`, `findAllAtHoraire()`, `findMaxNumbersBeforeForEmissionIds()`, `countPublishedBeforeForEmissionIds()`, `findPublishedByWeek()`, `findLatestByEmission()`, `findAllByEmission()`, `findForPoolByGroupKeys()`, `findRebroadcastCandidatesByGroupKeys()`, `findByAssignmentGroupKey()`, `findPublishedByAssignmentGroupKey()`, `countPublishedBeforeForAssignmentGroupKeys()`, `countPublishedBeforeByEmissionAndGroup()`, `countPublishedByEmission()`, `findPublishedHistoryForEmissionIds()`.
 
 **Dépend principalement de :**
 
@@ -2290,7 +2250,6 @@ Occurrence en attente de placement : émission, groupe et date de création, san
 - [sitezinzine/src/Service/PublicScheduleBuilder.php](../../sitezinzine/src/Service/PublicScheduleBuilder.php)
 - [sitezinzine/src/Service/RegularRebroadcastPlacementService.php](../../sitezinzine/src/Service/RegularRebroadcastPlacementService.php)
 - [sitezinzine/src/Service/WeeklyAnnouncementPrintBuilder.php](../../sitezinzine/src/Service/WeeklyAnnouncementPrintBuilder.php)
-- [sitezinzine/src/Controller/Admin/DiffusionController.php](../../sitezinzine/src/Controller/Admin/DiffusionController.php)
 - [sitezinzine/src/Controller/Admin/EmissionController.php](../../sitezinzine/src/Controller/Admin/EmissionController.php)
 - [sitezinzine/src/Controller/Admin/PendingRebroadcastController.php](../../sitezinzine/src/Controller/Admin/PendingRebroadcastController.php)
 
@@ -2742,6 +2701,60 @@ Liste globale du Parc avec émission/catégorie jointes, recherches et existence
 
 ## Services
 
+### sitezinzine/src/Service/RegularSlotOccupancy.php
+
+[Ouvrir le fichier](../../sitezinzine/src/Service/RegularSlotOccupancy.php)
+
+**Rôle :** `durationMinutes()` conserve la réservation si la durée de l’émission est nulle au sens de `null`. Sinon elle arrondit au multiple de 15 minutes supérieur ou égal. Les rangs réguliers utilisent cette occupation sans réécriture de la règle.
+
+### sitezinzine/src/Service/GridWeekProtection.php
+
+[Ouvrir le fichier](../../sitezinzine/src/Service/GridWeekProtection.php)
+
+**Rôle :** `state()` distingue preuve manuelle, publications et protection. `isProtected()` retient leur union, même pour une validation devenue vide ou une publication ancienne sans preuve.
+
+### sitezinzine/src/Service/GridWeekValidation.php
+
+[Ouvrir le fichier](../../sitezinzine/src/Service/GridWeekValidation.php)
+
+**Rôle :** Lit et écrit [GridWeekValidationState.php](../../sitezinzine/src/Entity/GridWeekValidationState.php) via DBAL. Dans `changeManually()`, seule une transition de l’état validé incrémente la révision. `revokeForConflict()` retire la preuve sans incrément. [Sélection du tableau de bord](search-index.md#semaines-en-attente).
+
+### sitezinzine/src/Service/GridManualValidationService.php
+
+[Ouvrir le fichier](../../sitezinzine/src/Service/GridManualValidationService.php)
+
+**Rôle :** `validateWeek()` appelle `changeManually()`, contrôle les conflits des brouillons puis demande la publication. Le serveur applique ce contrôle même en cas de soumission directe.
+
+### sitezinzine/src/Service/GridWeekSynchronization.php
+
+[Ouvrir le fichier](../../sitezinzine/src/Service/GridWeekSynchronization.php)
+
+**Rôle :** Déduplique les semaines affectées, dépublie celles qui ont des publications et retient toutes les semaines protégées. Après le flush, une collision technique bloquante lève [GridPublicationCollision.php](../../sitezinzine/src/Exception/GridPublicationCollision.php). Un conflit effectif révoque la validation sans annuler les modifications. Sinon, les semaines publiables sont republiées à révision constante. Le service intervient dans les transactions des parcours qui l’appellent.
+
+### sitezinzine/src/Service/NonRegularGroupMutation.php
+
+[Ouvrir le fichier](../../sitezinzine/src/Service/NonRegularGroupMutation.php)
+
+**Rôle :** Encadre dans une transaction les opérations de groupe non régulier qui utilisent `run()`.
+
+### sitezinzine/src/Service/NonRegularScheduledOccurrences.php
+
+[Ouvrir le fichier](../../sitezinzine/src/Service/NonRegularScheduledOccurrences.php)
+
+**Rôle :** `summarize()` compte les passages par émission et groupe sans compter deux fois une diffusion et son brouillon lié. Le parc utilise ce résultat pour décider du maintien de la proposition.
+
+### sitezinzine/src/Service/NonRegularPendingVisibility.php
+
+[Ouvrir le fichier](../../sitezinzine/src/Service/NonRegularPendingVisibility.php)
+
+**Rôle :** Filtre les propositions non régulières selon la semaine affichée et les passages du groupe. Les émissions nouvelles sans proposition suivent une sélection distincte.
+
+### sitezinzine/src/Service/PublicProgrammePeriod.php
+
+[Ouvrir le fichier](../../sitezinzine/src/Service/PublicProgrammePeriod.php)
+
+**Rôle :** `containing()` ramène une date au lundi à minuit à Paris. La borne exclusive est huit jours plus tard. `previous()` et `next()` décalent de sept jours. `isAccessible()` autorise la période courante et les archives comprises entre la première période publiée et la période courante.
+
 ### sitezinzine/src/Service/EmissionUserChoicesProvider.php
 
 [Ouvrir le fichier](../../sitezinzine/src/Service/EmissionUserChoicesProvider.php)
@@ -2801,7 +2814,7 @@ Aucun test direct ou référence statique de test identifié ; consulter les cou
 
 **Points importants :**
 
-assign() : seuls regularRuleAllowsAdditionalRebroadcast() et les exclusions autorisent une proposition régulière ; exception de catégorie supprimée. remove() orchestre retrait complet et dévalidation/republication. removeCancelledOccurrenceInCurrentUnitOfWork() retire le groupe ou le seul passage, conserve les Diffusion annulées unpublished et compacte les survivants avec leurs liens ; transaction et flush détenus par cancelOccurrence(). Aucun rang de slot modifié.
+assign() : seuls regularRuleAllowsAdditionalRebroadcast() et les exclusions autorisent une proposition régulière ; exception de catégorie supprimée. remove() orchestre retrait complet et dévalidation/republication. removeCancelledOccurrenceInCurrentUnitOfWork() retire le groupe ou le seul passage, conserve les Diffusion annulées unpublished et compacte les survivants avec leurs liens ; transaction et flush détenus par cancelOccurrence(). Aucun rang de slot modifié. Les deux parcours `assign()` et `remove()` encadrent leurs écritures par `unpublishAffected()` et `republishAfterFlush()`, en tenant compte des destinations arbitrées.
 
 
 **Tests associés :**
@@ -2820,7 +2833,7 @@ assign() : seuls regularRuleAllowsAdditionalRebroadcast() et les exclusions auto
 
 **Fonctionnalités principales :**
 
-- Méthodes déclarées : `detectForWeek()`, `detectForDay()`, `segmentsOverlap()`, `resolveConflictType()`, `resolveConflictSeverity()`, `mergeConflictType()`, `mergeConflictSeverity()`, `appendConflictReference()`, `findBlockingOverlapsForRange()`.
+- Méthodes déclarées : `detectForWeek()`, `detectForDay()`, `resetConflicts()`, `addMixedConflicts()`, `segmentsOverlap()`, `resolveConflictType()`, `resolveConflictSeverity()`, `mergeConflictType()`, `mergeConflictSeverity()`, `regularReference()`, `recordConflict()`, `findBlockingOverlapsForRange()`.
 
 **Dépend principalement de :**
 
@@ -2834,7 +2847,7 @@ assign() : seuls regularRuleAllowsAdditionalRebroadcast() et les exclusions auto
 
 **Points importants :**
 
-- Bornes strictes : deux segments adjacents ne se chevauchent pas. Ignore les segments non bloquants ; ne persiste rien.
+- Compare les intervalles bloquants après hydratation. Deux bornes adjacentes sont compatibles. Le diagnostic mixte marque les deux occupations et fournit des références avec type de source, identité, horaires et sévérité. Le panneau peut ainsi retrouver une carte masquée.
 
 **Tests associés :**
 
@@ -2925,7 +2938,7 @@ Contrôle les collisions de placement avec les drafts et les occurrences réguli
 
 **Fonctionnalités principales :**
 
-- Méthodes déclarées : `findBlockingDraftOverlaps()`, `hasBlockingDraftOverlap()`, `findBlockingRegularOverlaps()`, `hasBlockingRegularOverlap()`, `hasBlockingOverlap()`, `getRadioWeekStart()`.
+- Méthodes déclarées : `findBlockingDraftOverlaps()`, `hasBlockingDraftOverlap()`, `findBlockingRegularOverlaps()`, `applyRegularOccupations()`, `hasBlockingRegularOverlap()`, `hasBlockingOverlap()`, `getRadioWeekStart()`.
 
 **Dépend principalement de :**
 
@@ -2942,7 +2955,7 @@ Contrôle les collisions de placement avec les drafts et les occurrences réguli
 
 **Points importants :**
 
-- Projette la semaine radio du début demandé puis contrôle les réguliers via GridConflictDetector ; filtre les drafts associés à cancel/reschedule. excludeDraftId permet le déplacement. Pas de contrôle général de toutes les semaines traversées.
+- Projette la semaine radio du début demandé, applique les occupations effectives avec `applyRegularOccupations()` puis contrôle les réguliers via GridConflictDetector ; filtre les drafts associés à cancel/reschedule. excludeDraftId permet le déplacement. Pas de contrôle général de toutes les semaines traversées.
 
 **Tests associés :**
 
@@ -2952,7 +2965,7 @@ Contrôle les collisions de placement avec les drafts et les occurrences réguli
 
 [Ouvrir le fichier](../../sitezinzine/src/Service/GridPublicationService.php)
 
-**Rôle :** Prévisualise puis publie les drafts éligibles d’une semaine radio.
+**Rôle :** Prévisualise et publie les passages éligibles à leur horaire effectif. Réutilise la diffusion liée quand elle est admissible. La publication technique seule ne crée aucune preuve de validation manuelle.
 
 **Fonctionnalités principales :**
 
@@ -3024,7 +3037,7 @@ Contrôle les collisions de placement avec les drafts et les occurrences réguli
 
 [Ouvrir le fichier](../../sitezinzine/src/Service/GridUnpublicationService.php)
 
-**Rôle :** Dévalide les diffusions publiées de la semaine en réactivant leurs drafts liés.
+**Rôle :** Dépublie les diffusions de la semaine et réactive les brouillons liés. L’ancienneté seule n’interdit pas la dépublication.
 
 **Fonctionnalités principales :**
 
@@ -3065,7 +3078,7 @@ Contrôle les collisions de placement avec les drafts et les occurrences réguli
 
 **Fonctionnalités principales :**
 
-- Méthodes déclarées : `build()`, `hydrateDraftGrid()`, `hydrateDiffusionGrid()`, `getManualDraftDayIndex()`, `buildDraftKey()`, `findSpecialCategories()`, `hideCoveredGhostSegments()`.
+- Méthodes déclarées : `build()`, `hasDraftConflicts()`, `hasOccupationConflicts()`, `prepareOccupations()`, `hydrateDraftGrid()`, `hydrateDiffusionGrid()`, `matchPublishedDiffusions()`, `manualEnd()`, `applyRegularSchedule()`, `getManualDraftDayIndex()`, `buildDraftKey()`, `findSpecialCategories()`, `hideCoveredGhostSegments()`.
 
 **Dépend principalement de :**
 
@@ -3084,7 +3097,8 @@ Contrôle les collisions de placement avec les drafts et les occurrences réguli
 
 **Points importants :**
 
-- build() : génération → projection → conflits puis hydratation Draft ou published. hydrateDraftGrid() retrouve le draft par slot/date originale ; hydrateDiffusionGrid() recherche la Diffusion uniquement au startsAt effectif du segment, sans repli sur originalStartsAt, puis consomme l’entrée indexée. En mode diffusion, un ghost recouvert peut être attaché à un segment effectif affecté via hasCoveredGhost/coveredGhost puis retiré comme carte séparée. Les Diffusion restantes deviennent des items readonly validated_diffusion. Voir [clés de rattachement et tests des déplacements](domains/grid.md#semaine-draft-et-semaine-affichée-comme-validée).
+- `prepareOccupations()` projette les arbitrages, hydrate les passages puis appelle `detectForWeek()`. `hasDraftConflicts()` vérifie les occupations des brouillons même si la vue présente les publications. `hasValidatedWeek` reflète les publications présentes. La preuve manuelle est distincte.
+- `matchPublishedDiffusions()` rapproche un brouillon régulier lié par son slot et son début d’origine, en vérifiant aussi l’horaire effectif. Seules les publications sans lien sont candidates par heure seule. Une correspondance ambiguë ne suffit pas.
 
 
 **Tests associés :**
@@ -3165,7 +3179,7 @@ Contrôle les collisions de placement avec les drafts et les occurrences réguli
 
 **Fonctionnalités principales :**
 
-- Méthodes déclarées : `process()`, `categoryCode()`, `prepare()`, `prepareCandidate()`, `editorialState()`, `editorialMembers()`, `existingFile()`, `publish()`, `publishCandidate()`, `publicUrl()`, `storedFileHash()`, `analyze()`, `nonEmptyTagValues()`, `workRoot()`, `release()`, `storedPath()`, `consumeUpload()`, `removeObsolete()`, `formatTitleCamelCase()`, `writeTags()`, `resolveCoverPath()`, `trimComment()`, `buildArtist()`, `artistFrom()`, `delete()`.
+- Méthodes déclarées : `process()`, `categoryCode()`, `prepare()`, `prepareCandidate()`, `editorialState()`, `editorialMembers()`, `existingFile()`, `publish()`, `publishCandidate()`, `publicUrl()`, `storedFileHash()`, `storedFileIdentity()`, `inspectStoredFile()`, `analyze()`, `nonEmptyTagValues()`, `workRoot()`, `release()`, `storedPath()`, `consumeUpload()`, `removeObsolete()`, `writeTags()`, `resolveCoverPath()`, `trimComment()`, `buildArtist()`, `artistFrom()`, `delete()`.
 
 **Dépend principalement de :**
 
@@ -3271,7 +3285,7 @@ Synchronise ou invalide les données de travail des groupes réguliers après ch
 
 **Fonctionnalités principales :**
 
-- Méthodes déclarées : `synchronizeRule()`, `synchronizeRuleInCurrentUnitOfWork()`, `doSynchronizeRule()`, `invalidateRule()`, `invalidateRuleInCurrentUnitOfWork()`, `doInvalidateRule()`, `synchronizeGroup()`, `invalidateWholeGroup()`, `isHistoricalGroup()`, `groupDraftsByAssignmentGroupKey()`, `findFirstRegularDraft()`, `findSegmentsForOrigin()`, `containsFirstBroadcast()`, `indexExpectedSegmentsByRank()`, `indexRegularDraftsByRank()`, `indexRuleSlotsById()`, `findRuleSlotByBroadcastRank()`, `resolveChronologicallyValidRanks()`, `regularDraftNeedsUpdate()`, `updateRegularDraftFromSegment()`, `resolveSlotFromSegment()`, `segmentDate()`, `segmentDuration()`, `findLastValidRegularEnd()`, `resolveRadioWeekBounds()`.
+- Méthodes déclarées : `synchronizeRule()`, `synchronizeRuleInCurrentUnitOfWork()`, `doSynchronizeRule()`, `invalidateRule()`, `invalidateRuleInCurrentUnitOfWork()`, `doInvalidateRule()`, `synchronizeGroup()`, `invalidateWholeGroup()`, `isHistoricalGroup()`, `groupDraftsByAssignmentGroupKey()`, `findFirstRegularDraft()`, `findSegmentsForOrigin()`, `containsFirstBroadcast()`, `indexExpectedSegmentsByRank()`, `indexRegularDraftsByRank()`, `indexRuleSlotsById()`, `findRuleSlotByBroadcastRank()`, `resolveChronologicallyValidRanks()`, `regularDraftNeedsUpdate()`, `updateRegularDraftFromSegment()`, `resolveSlotFromSegment()`, `segmentDate()`, `regularDraftDuration()`, `segmentDuration()`, `findLastValidRegularEnd()`, `resolveRadioWeekBounds()`.
 
 **Dépend principalement de :**
 
@@ -3423,7 +3437,7 @@ Contrat des mutations structurelles et de l’invalidation explicite des règles
 
 **Rôle :**
 
-Orchestre dévalidation des semaines et synchronisation des groupes dans une transaction.
+Orchestre dévalidation des semaines et synchronisation des groupes dans une transaction. Les comparaisons de durée et la synchronisation des affectations régulières utilisent `RegularSlotOccupancy`.
 
 **Fonctionnalités principales :**
 
@@ -3484,11 +3498,11 @@ Orchestre dévalidation des semaines et synchronisation des groupes dans une tra
 
 [Ouvrir le fichier](../../sitezinzine/src/Service/PublicScheduleBuilder.php)
 
-**Rôle :** Combine les occurrences régulières projetées et les Diffusion publiées pour sept jours de programme public.
+**Rôle :** Construit une semaine radio via `build()` et les huit dates publiques via `buildPeriod()`.
 
 **Fonctionnalités principales :**
 
-- Méthodes déclarées : `build()`, `getDayIndex()`, `toImmutableDate()`, `resolveDiffusionDuration()`.
+- Méthodes déclarées : `build()`, `buildPeriod()`, `addRebroadcasts()`, `fillArchive()`, `diffusionItem()`, `getDayIndex()`, `toImmutableDate()`, `resolveDiffusionDuration()`.
 
 **Dépend principalement de :**
 
@@ -3504,7 +3518,8 @@ Orchestre dévalidation des semaines et synchronisation des groupes dans une tra
 
 **Points importants :**
 
-- Utilise findPublishedByWeek(), ProgrammationGridBuilder et GridOccurrenceProjectionService ; rattachement par horaire exact, empty_regular pour créneau vide et éléments non réguliers pour le reste. Ne lit pas DiffusionDraft, ne recale pas lui-même au mardi. Voir [programme](domains/public-site.md#flux-du-programme).
+- Période courante : deux semaines radio projetées, limitées aux dates demandées. Les brouillons liés identifient les publications régulières par origine, émission et horaire effectif. Une ancienne publication sans lien ne remplit qu’un créneau restant non ambigu. Les réservations sans émission restent génériques.
+- Archives : `fillArchive()` utilise uniquement les diffusions publiées dans la période, sans reconstruire les réservations. `addRebroadcasts()` regroupe les candidats publiés par clé non vide et émission. Les horaires strictement postérieurs au passage, même hors période, sont dédoublonnés et triés par ordre croissant.
 
 **Tests associés :**
 
@@ -3819,35 +3834,6 @@ Formulaire du mot de passe courant et du nouveau mot de passe répété.
 
 - [sitezinzine/tests/Controller/Admin/ProfileControllerTest.php](../../sitezinzine/tests/Controller/Admin/ProfileControllerTest.php)
 - [sitezinzine/tests/Form/ChangePasswordTypeTest.php](../../sitezinzine/tests/Form/ChangePasswordTypeTest.php)
-
-### sitezinzine/src/Form/DiffusionType.php
-
-[Ouvrir le fichier](../../sitezinzine/src/Form/DiffusionType.php)
-
-**Rôle :** Définit le formulaire Symfony DiffusionType : horaireDiffusion, nombreDiffusion, emission.
-
-**Fonctionnalités principales :**
-
-- Points d’entrée : `buildForm()`, `configureOptions()`.
-
-
-**Dépend principalement de :**
-
-- [sitezinzine/src/Entity/Diffusion.php](../../sitezinzine/src/Entity/Diffusion.php)
-- [sitezinzine/src/Entity/Emission.php](../../sitezinzine/src/Entity/Emission.php)
-
-**Utilisé notamment par :**
-
-- [sitezinzine/src/Controller/Admin/DiffusionController.php](../../sitezinzine/src/Controller/Admin/DiffusionController.php)
-
-
-**Points importants :**
-
-- Lie les champs à la donnée configurée et porte les contraintes/options de saisie ; la persistance reste dans le contrôleur appelant.
-
-**Tests associés :**
-
-- [sitezinzine/tests/Form/DiffusionTypeTest.php](../../sitezinzine/tests/Form/DiffusionTypeTest.php)
 
 ### sitezinzine/src/Form/EditeurType.php
 
@@ -4675,6 +4661,14 @@ Aucun subscriber/listener applicatif autonome identifié dans `sitezinzine/src`.
 
 
 
+## Ressources et provenance
+
+- [package.json](../../sitezinzine/package.json) et [composer.json](../../sitezinzine/composer.json) déclarent GPL-3.0-or-later pour le projet. Voir [LICENSE](../../sitezinzine/LICENSE) et [THIRD-PARTY-NOTICES.md](../../sitezinzine/THIRD-PARTY-NOTICES.md) pour les licences et mentions.
+- [tinymce_controller.js](../../sitezinzine/assets/controllers/tinymce_controller.js) importe TinyMCE 8.12.0, les plugins et le thème Silver. `license_key` vaut `gpl`. [webpack.config.js](../../sitezinzine/webpack.config.js) copie skins, icônes, thèmes, plugins, modèles et [fr-FR.js](../../sitezinzine/assets/tinymce/langs/fr-FR.js). L’éditeur utilise `fr-FR` et `/build/langs/fr-FR.js`.
+- [source-allowlist.json](../../sitezinzine/source-allowlist.json) et [source-provenance.json](../../sitezinzine/source-provenance.json) documentent les entrées autorisées et les preuves par version. Le dictionnaire local est vérifié. Pour TinyMCE 8.12.0, la correspondance des fichiers npm ne démontre pas la reconstruction du paquet à partir du tag amont.
+- [selection.py](../../tools/source_archive/selection.py) et [eligibility.py](../../tools/source_archive/eligibility.py) traitent la sélection et l’éligibilité des sources. Le job manuel `prepare-sources` de [docker-publish.yml](../../.github/workflows/docker-publish.yml) utilise [prepare.py](../../release-sources/prepare.py) pour préparer un candidat. Il ne conditionne pas le job de publication sur push de tag.
+- L’envoi public d’image et l’envoi administratif sont distincts. Le premier accepte un visiteur anonyme, le second requiert une authentification. Ne pas généraliser à la route publique la limite de taille du contrôleur administratif.
+
 ## Stimulus et JavaScript
 
 Aucune suite de tests JavaScript dédiée identifiée. Les tests PHPUnit de templates/HTTP ne simulent pas automatiquement l’exécution de Stimulus dans un navigateur.
@@ -4916,7 +4910,7 @@ Aucune référence locale explicite identifiée ; dépendances de framework à l
 
 **Rôle :** Construit les résumés et commandes UI des conflits déjà calculés côté serveur.
 
-**Fonctionnalités principales :** `getConflictSeverityLabel`, `getConflictTypeLabel`, `parseConflictWith`, `buildConflictSummary`, `buildConflictActionButton`, `buildConflictHeader`, `buildConflictArbitrationUI`, `buildConflictGroup`, `buildOccurrenceTypeLabel`.
+**Fonctionnalités principales :** `getConflictSeverityLabel`, `getConflictTypeLabel`, `parseConflictWith`, `buildConflictSummary`, `buildConflictActionButton`, `buildConflictHeader`, `buildConflictArbitrationUI`, `matchesConflictPostit`, `buildConflictGroup`, `buildOccurrenceTypeLabel`.
 
 **Dépend principalement de :**
 
@@ -4928,7 +4922,7 @@ Aucune référence locale explicite identifiée ; dépendances de framework à l
 - [sitezinzine/assets/controllers/grid_controller.js](../../sitezinzine/assets/controllers/grid_controller.js)
 
 
-**Points importants :** effets sur le DOM et, pour les modules de grille/formulaire, appels HTTP ; la persistance reste côté PHP.
+**Points importants :** `matchesConflictPostit()` rapproche une référence de conflit et une carte. Les actions du panneau permettent d’accéder aux passages superposés. Les contrôles métier restent côté serveur.
 
 **Tests associés :**
 
@@ -5036,7 +5030,7 @@ Aucune référence locale explicite identifiée ; dépendances de framework à l
 
 **Points importants :**
 
-- Titre UI Émissions à diffuser dans Twig. buildPendingRebroadcastCard() : badges Nouvelle émission / Rediffusion à programmer. Non régulière calculée → source pool/manual_special → /admin/grid-drafts/manual ; Pending → source pending-rebroadcast → /{id}/place. Recherche locale, échappement, readonly, erreurs et reload de succès ; boutons duplicate/delete désactivés pour nouvelles émissions.
+- Titre UI Émissions à diffuser dans Twig. buildPendingRebroadcastCard() : badges Nouvelle émission / Rediffusion à programmer. Non régulière calculée → source pool/manual_special → /admin/grid-drafts/manual ; Pending → source pending-rebroadcast → /{id}/place. Recherche locale, échappement, readonly, erreurs et reload de succès ; boutons duplicate/delete désactivés pour nouvelles émissions. Les requêtes de duplication et de suppression transmettent la semaine affichée dans `weekStart`.
 
 
 **Tests associés :**
@@ -5337,7 +5331,7 @@ Aucun test direct ou référence statique de test identifié ; consulter les cou
 
 **Dépend principalement de :**
 
-Aucune référence locale explicite identifiée ; dépendances de framework à lire dans le fichier.
+Le paquet npm et les ressources locales sont décrits dans [Ressources et provenance](#ressources-et-provenance).
 
 
 **Utilisé notamment par :**
@@ -5440,10 +5434,6 @@ Blocs `title`, `stylesheets`, `javascripts`, `body`.
 - [sitezinzine/templates/admin/categorieTagImage/create.html.twig](../../sitezinzine/templates/admin/categorieTagImage/create.html.twig)
 - [sitezinzine/templates/admin/categorieTagImage/edit.html.twig](../../sitezinzine/templates/admin/categorieTagImage/edit.html.twig)
 - [sitezinzine/templates/admin/categorieTagImage/index.html.twig](../../sitezinzine/templates/admin/categorieTagImage/index.html.twig)
-- [sitezinzine/templates/admin/diffusion/create.html.twig](../../sitezinzine/templates/admin/diffusion/create.html.twig)
-- [sitezinzine/templates/admin/diffusion/edit.html.twig](../../sitezinzine/templates/admin/diffusion/edit.html.twig)
-- [sitezinzine/templates/admin/diffusion/index.html.twig](../../sitezinzine/templates/admin/diffusion/index.html.twig)
-- [sitezinzine/templates/admin/diffusion/show.html.twig](../../sitezinzine/templates/admin/diffusion/show.html.twig)
 - [sitezinzine/templates/admin/editeur/create.html.twig](../../sitezinzine/templates/admin/editeur/create.html.twig)
 - [sitezinzine/templates/admin/editeur/edit.html.twig](../../sitezinzine/templates/admin/editeur/edit.html.twig)
 - [sitezinzine/templates/admin/editeur/index.html.twig](../../sitezinzine/templates/admin/editeur/index.html.twig)
@@ -5766,162 +5756,6 @@ Blocs `title`, `body`. Liens/actions vers `admin_categorieTagImage_create`, `adm
 **Utilisé notamment par :**
 
 - [sitezinzine/src/Controller/Admin/CategorieTagImageController.php](../../sitezinzine/src/Controller/Admin/CategorieTagImageController.php)
-
-
-**Points importants :** rendu HTML ; inclusions et données restent dépendantes du contrôleur.
-
-**Tests associés :**
-
-Aucun test direct ou référence statique de test identifié ; consulter les couvertures indirectes du domaine.
-
-### sitezinzine/templates/admin/diffusion/_delete_form.html.twig
-
-**Rôle :** Vue admin/diffusion/_delete_form.html.twig, composée par les appelants listés ci-dessous.
-
-**Fonctionnalités principales :**
-
-Fragment ou vue sans bloc nommé. Liens/actions vers `admin.diffusion.delete`.
-
-
-**Dépend principalement de :**
-
-Aucune référence locale explicite identifiée ; dépendances de framework à lire dans le fichier.
-
-
-**Utilisé notamment par :**
-
-- [sitezinzine/templates/admin/diffusion/edit.html.twig](../../sitezinzine/templates/admin/diffusion/edit.html.twig)
-- [sitezinzine/templates/admin/diffusion/show.html.twig](../../sitezinzine/templates/admin/diffusion/show.html.twig)
-
-
-**Points importants :** rendu HTML ; inclusions et données restent dépendantes du contrôleur.
-
-**Tests associés :**
-
-Aucun test direct ou référence statique de test identifié ; consulter les couvertures indirectes du domaine.
-
-### sitezinzine/templates/admin/diffusion/_form.html.twig
-
-**Rôle :** Vue admin/diffusion/_form.html.twig, composée par les appelants listés ci-dessous.
-
-**Fonctionnalités principales :**
-
-Fragment ou vue sans bloc nommé.
-
-
-**Dépend principalement de :**
-
-Aucune référence locale explicite identifiée ; dépendances de framework à lire dans le fichier.
-
-
-**Utilisé notamment par :**
-
-- [sitezinzine/templates/admin/diffusion/create.html.twig](../../sitezinzine/templates/admin/diffusion/create.html.twig)
-- [sitezinzine/templates/admin/diffusion/edit.html.twig](../../sitezinzine/templates/admin/diffusion/edit.html.twig)
-
-
-**Points importants :** rendu HTML ; inclusions et données restent dépendantes du contrôleur.
-
-**Tests associés :**
-
-Aucun test direct ou référence statique de test identifié ; consulter les couvertures indirectes du domaine.
-
-### sitezinzine/templates/admin/diffusion/create.html.twig
-
-**Rôle :** Vue admin/diffusion/create.html.twig, composée par les appelants listés ci-dessous.
-
-**Fonctionnalités principales :**
-
-Blocs `title`, `body`. Liens/actions vers `admin.diffusion.index`.
-
-
-**Dépend principalement de :**
-
-- [sitezinzine/templates/admin/admin.html.twig](../../sitezinzine/templates/admin/admin.html.twig)
-- [sitezinzine/templates/admin/diffusion/_form.html.twig](../../sitezinzine/templates/admin/diffusion/_form.html.twig)
-
-
-**Utilisé notamment par :**
-
-- [sitezinzine/src/Controller/Admin/DiffusionController.php](../../sitezinzine/src/Controller/Admin/DiffusionController.php)
-
-
-**Points importants :** rendu HTML ; inclusions et données restent dépendantes du contrôleur.
-
-**Tests associés :**
-
-Aucun test direct ou référence statique de test identifié ; consulter les couvertures indirectes du domaine.
-
-### sitezinzine/templates/admin/diffusion/edit.html.twig
-
-**Rôle :** Vue admin/diffusion/edit.html.twig, composée par les appelants listés ci-dessous.
-
-**Fonctionnalités principales :**
-
-Blocs `title`, `body`. Liens/actions vers `admin.diffusion.index`.
-
-
-**Dépend principalement de :**
-
-- [sitezinzine/templates/admin/admin.html.twig](../../sitezinzine/templates/admin/admin.html.twig)
-- [sitezinzine/templates/admin/diffusion/_delete_form.html.twig](../../sitezinzine/templates/admin/diffusion/_delete_form.html.twig)
-- [sitezinzine/templates/admin/diffusion/_form.html.twig](../../sitezinzine/templates/admin/diffusion/_form.html.twig)
-
-
-**Utilisé notamment par :**
-
-- [sitezinzine/src/Controller/Admin/DiffusionController.php](../../sitezinzine/src/Controller/Admin/DiffusionController.php)
-
-
-**Points importants :** rendu HTML ; inclusions et données restent dépendantes du contrôleur.
-
-**Tests associés :**
-
-Aucun test direct ou référence statique de test identifié ; consulter les couvertures indirectes du domaine.
-
-### sitezinzine/templates/admin/diffusion/index.html.twig
-
-**Rôle :** Vue admin/diffusion/index.html.twig, composée par les appelants listés ci-dessous.
-
-**Fonctionnalités principales :**
-
-Blocs `title`, `body`. Liens/actions vers `admin.diffusion.show`, `admin.diffusion.edit`, `admin.diffusion.create`.
-
-
-**Dépend principalement de :**
-
-- [sitezinzine/templates/admin/admin.html.twig](../../sitezinzine/templates/admin/admin.html.twig)
-
-
-**Utilisé notamment par :**
-
-- [sitezinzine/src/Controller/Admin/DiffusionController.php](../../sitezinzine/src/Controller/Admin/DiffusionController.php)
-
-
-**Points importants :** rendu HTML ; inclusions et données restent dépendantes du contrôleur.
-
-**Tests associés :**
-
-Aucun test direct ou référence statique de test identifié ; consulter les couvertures indirectes du domaine.
-
-### sitezinzine/templates/admin/diffusion/show.html.twig
-
-**Rôle :** Vue admin/diffusion/show.html.twig, composée par les appelants listés ci-dessous.
-
-**Fonctionnalités principales :**
-
-Blocs `title`, `body`. Liens/actions vers `admin.diffusion.index`, `admin.diffusion.edit`.
-
-
-**Dépend principalement de :**
-
-- [sitezinzine/templates/admin/admin.html.twig](../../sitezinzine/templates/admin/admin.html.twig)
-- [sitezinzine/templates/admin/diffusion/_delete_form.html.twig](../../sitezinzine/templates/admin/diffusion/_delete_form.html.twig)
-
-
-**Utilisé notamment par :**
-
-- [sitezinzine/src/Controller/Admin/DiffusionController.php](../../sitezinzine/src/Controller/Admin/DiffusionController.php)
 
 
 **Points importants :** rendu HTML ; inclusions et données restent dépendantes du contrôleur.
@@ -6289,7 +6123,7 @@ Blocs `title`, `stylesheets`, `body`. Liens/actions vers `admin.grille.index`, `
 
 **Points importants :**
 
-- Panneau Émissions à diffuser : compteur/recherche/statut/liste ; cartes et badges des deux catégories produits en JS, pas par boucle Twig. readonly issu du mode diffusion.
+- Stimulus remplit le panneau Émissions à diffuser. La lecture seule dépend de `isProtected`, y compris si la semaine validée est vide. En édition, `hasOccupationConflicts` désactive la validation et affiche une explication.
 
 
 **Tests associés :**
@@ -6355,7 +6189,7 @@ Aucune référence locale explicite identifiée ; dépendances de framework à l
 
 **Fonctionnalités principales :**
 
-Blocs `title`, `body`, `javascripts`. Liens/actions vers `app_profile_edit`, `app_logout`, `admin.emission.edit`, `admin.emission.mark_completed`, `admin.emission.index`.
+Blocs `title`, `body`, `javascripts`. Liens/actions vers `app_profile_edit`, `app_logout`, `admin.emission.edit`, `admin.emission.mark_completed`, `admin.emission.index`, `admin.grille.index` et `admin.grille.publish`.
 
 
 **Dépend principalement de :**
@@ -7694,7 +7528,7 @@ Aucun test direct ou référence statique de test identifié ; consulter les cou
 
 **Fonctionnalités principales :**
 
-Blocs `title`, `body`. Liens/actions vers `emission.show`.
+Blocs `title`, `body`. Navigation par dates et ancres, retour au programme courant et rediffusions en heure de Paris. Une émission supprimée conserve ses informations disponibles et la mention de suppression sans lien vers sa fiche. Seule une émission publiée avec un thème renseigné affiche ce thème, y compris en archive.
 
 
 **Dépend principalement de :**
@@ -8363,6 +8197,22 @@ Aucune référence locale explicite identifiée ; dépendances de framework à l
 
 ## Tests
 
+### Consolidation 1.0.139
+
+Le commit `52feda2` adapte six fichiers de tests sans changer le code applicatif.
+
+- [GrilleControllerTest.php](../../sitezinzine/tests/Controller/Admin/GrilleControllerTest.php), [GridDraftControllerTest.php](../../sitezinzine/tests/Controller/Admin/GridDraftControllerTest.php) — simulation du repository des brouillons et dédoublonnage d’une rediffusion publiée depuis un parent modifiable.
+- [GridOccurrenceCancellationWorkflowTest.php](../../sitezinzine/tests/Functional/GridOccurrenceCancellationWorkflowTest.php), [NonRegularPendingWorkflowTest.php](../../sitezinzine/tests/Functional/NonRegularPendingWorkflowTest.php) — annulations après dévalidation, propagation intersemaine, revalidation de semaines passées avec brouillons liés, politique des propositions et rollback en cours de republication.
+- [AnnonceVisibilityTest.php](../../sitezinzine/tests/Functional/AnnonceVisibilityTest.php), [GridAssignmentServiceTest.php](../../sitezinzine/tests/Integration/GridAssignmentServiceTest.php) — jour civil parisien et réaffectation sans conflit parasite, avec conservation des identifiants de publication.
+
+### Tests complémentaires par parcours
+
+- Validation et tableau de bord — [GridWeekProtectionTest.php](../../sitezinzine/tests/Service/GridWeekProtectionTest.php), [GridWeekValidationIntegrationTest.php](../../sitezinzine/tests/Integration/GridWeekValidationIntegrationTest.php), [GridManualValidationTest.php](../../sitezinzine/tests/Functional/GridManualValidationTest.php), [AdminControllerTest.php](../../sitezinzine/tests/Controller/Admin/AdminControllerTest.php), [GridPublicationControlsTest.php](../../sitezinzine/tests/Twig/Admin/GridPublicationControlsTest.php).
+- Durées et conflits — [RegularSlotOccupancyTest.php](../../sitezinzine/tests/Service/RegularSlotOccupancyTest.php), [GridConflictDetectorTest.php](../../sitezinzine/tests/Service/GridConflictDetectorTest.php), [GridPlacementConflictServiceTest.php](../../sitezinzine/tests/Service/GridPlacementConflictServiceTest.php), [GridViewBuilderTest.php](../../sitezinzine/tests/Service/GridViewBuilderTest.php), [conflicts.test.js](../../sitezinzine/tests/js/controllers/grid/conflicts.test.js).
+- Parc — [NonRegularPendingConcurrencyTest.php](../../sitezinzine/tests/Functional/NonRegularPendingConcurrencyTest.php), [NonRegularPendingVisibilityTest.php](../../sitezinzine/tests/Service/NonRegularPendingVisibilityTest.php), [RegularPendingVisibilityTest.php](../../sitezinzine/tests/Functional/RegularPendingVisibilityTest.php).
+- Programme et fiches — [PublicProgrammePeriodTest.php](../../sitezinzine/tests/Service/PublicProgrammePeriodTest.php), [PublicScheduleBuilderTest.php](../../sitezinzine/tests/Service/PublicScheduleBuilderTest.php), [HomeControllerActionTest.php](../../sitezinzine/tests/Controller/HomeControllerActionTest.php), [EmissionShowControllerTest.php](../../sitezinzine/tests/Controller/EmissionShowControllerTest.php).
+- Édition — [EditorialImageUploadTest.php](../../sitezinzine/tests/Functional/EditorialImageUploadTest.php), [EditorialPageWorkflowTest.php](../../sitezinzine/tests/Functional/EditorialPageWorkflowTest.php), [tinymce_controller.test.js](../../sitezinzine/tests/js/controllers/tinymce_controller.test.js), [tinymce_fr_FR.test.js](../../sitezinzine/tests/js/tinymce_fr_FR.test.js), [tinymce-fr-FR-keys.json](../../sitezinzine/tests/js/fixtures/tinymce-fr-FR-keys.json).
+
 Les scénarios ci-dessous sont extraits des méthodes réellement présentes. Leur inventaire ne signifie pas qu’ils ont été exécutés lors de cette tâche documentaire. Les fichiers de support fournissent les bases et fixtures ; ils ne sont pas eux-mêmes des suites métier.
 
 ### sitezinzine/tests/Controller/API/CategoriesControllerTest.php
@@ -8554,43 +8404,6 @@ Suite définie dans [phpunit.xml.dist](../../sitezinzine/phpunit.xml.dist).
 
 Ce fichier est lui-même un test ou support ; voir ses assertions.
 
-### sitezinzine/tests/Controller/Admin/DiffusionControllerTest.php
-
-**Rôle :** Vérifie les actions/réponses du contrôleur selon son dispositif de test.
-
-**Fonctionnalités principales :**
-
-- `testIndexRequiresAuthentication`
-- `testAdminWithoutSuperAdminCannotAccessIndex`
-- `testSuperAdminCanAccessIndex`
-- `testIndexDisplaysDiffusions`
-- `testShowDiffusion`
-- `testShowUnknownDiffusionReturns404`
-- `testCreatePage`
-- `testCreateDiffusion`
-- `testEditPage`
-- `testEditDiffusion`
-- `testEditUnknownDiffusionReturns404`
-- `testDeleteDiffusion`
-- `testDeleteWithInvalidCsrfDoesNotDeleteDiffusion`
-
-**Dépend principalement de :**
-
-- [sitezinzine/src/Entity/Diffusion.php](../../sitezinzine/src/Entity/Diffusion.php)
-- [sitezinzine/src/Entity/Emission.php](../../sitezinzine/src/Entity/Emission.php)
-- [sitezinzine/src/Entity/User.php](../../sitezinzine/src/Entity/User.php)
-
-**Utilisé notamment par :**
-
-Suite définie dans [phpunit.xml.dist](../../sitezinzine/phpunit.xml.dist).
-
-
-**Points importants :** examiner le setUp et les helpers pour distinguer test isolé, action directe et parcours HTTP ; les tests Doctrine nécessitent une base de test adaptée.
-
-**Tests associés :**
-
-Ce fichier est lui-même un test ou support ; voir ses assertions.
-
 ### sitezinzine/tests/Controller/Admin/EditeurControllerTest.php
 
 **Rôle :** Vérifie les actions/réponses du contrôleur selon son dispositif de test.
@@ -8652,7 +8465,7 @@ Ce fichier est lui-même un test ou support ; voir ses assertions.
 - `testMarkCompletedSuccessfully`
 - `testEditEmission`
 - `testEditEmissionCanMarkPendingEmissionAsCompleted`
-- `testEditEmissionCanDeleteMp3`
+- `testEditEmissionRefusesInconsistentMp3References`
 - `testEditEmissionCanDeleteThumbnail`
 - `testEditEmissionAccessDeniedForUnrelatedUser`
 - `testEditEmissionCanUploadAndProcessMp3`
@@ -10532,31 +10345,6 @@ Suite définie dans [phpunit.xml.dist](../../sitezinzine/phpunit.xml.dist).
 **Points importants :**
 
 Scénarios présents, non exécutés pour cette mise à jour documentaire.
-
-**Tests associés :**
-
-Ce fichier est lui-même un test ou support ; voir ses assertions.
-
-### sitezinzine/tests/Form/DiffusionTypeTest.php
-
-**Rôle :** Vérifie les champs, soumissions et validations du formulaire.
-
-**Fonctionnalités principales :**
-
-- `testMapsEmissionDateAndBroadcastNumber`
-- `testInvalidDateAndUnknownEmissionAreRejected`
-
-**Dépend principalement de :**
-
-- [sitezinzine/src/Entity/Diffusion.php](../../sitezinzine/src/Entity/Diffusion.php)
-- [sitezinzine/src/Form/DiffusionType.php](../../sitezinzine/src/Form/DiffusionType.php)
-
-**Utilisé notamment par :**
-
-Suite définie dans [phpunit.xml.dist](../../sitezinzine/phpunit.xml.dist).
-
-
-**Points importants :** examiner le setUp et les helpers pour distinguer test isolé, action directe et parcours HTTP ; les tests Doctrine nécessitent une base de test adaptée.
 
 **Tests associés :**
 
@@ -14345,7 +14133,7 @@ Ce fichier définit les scénarios listés.
 - `testPostponingLastRegularOccurrenceCanHideAnAlreadyVisiblePending`
 - `testLogicallyDeletedUnpublishedDraftDoesNotPostponeEligibility`
 - `testCancelledLastOccurrenceLeavesEligibilityBasedOnSurvivingRegulars`
-- `testManualPendingAndNewNonRegularEmissionRemainIndependentOfDisplayedWeek`
+- `testManualPendingIsDeferredWhileNewNonRegularEmissionRemainsIndependent`
 - `testIncompleteHistoricalCalendarKeepsCurrentVisibilityWithoutMutation`
 - `testVoluntaryDismissalRemainsHiddenForEveryDisplayedWeek`
 - `testDismissedRegularPendingIsNotRecreatedByRestorationOrRepeatedSameEmissionAssignment`

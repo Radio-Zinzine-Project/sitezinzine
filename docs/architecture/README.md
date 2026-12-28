@@ -1,6 +1,6 @@
 # Architecture technique de Radio Zinzine
 
-État documenté : code local du **4 novembre 2026**, y compris les fichiers de tests présents localement hors de l’inventaire Git. Documentation uniquement : aucun comportement applicatif modifié.
+Version **1.0.139** · Référence `grille` à `52feda2`. Cette mise à jour couvre la programmation, le programme public, l’édition et les sources. Les fiches de domaine détaillent des états antérieurs. Pour les parcours modifiés, consulter les [fiches des composants](files.md) et le [dictionnaire](search-index.md).
 
 Application Symfony 7.4, cible PHP 8.3, située dans `sitezinzine/` à la racine Git. Les contrôleurs HTTP orchestrent formulaires, services et repositories Doctrine ; Twig affiche les pages et Encore/Stimulus pilote les interactions. La grille sépare règles récurrentes, occurrences projetées, affectations `DiffusionDraft` et lignes `Diffusion` conservées lors des cycles de publication.
 
@@ -10,7 +10,28 @@ Tous les chemins de cette documentation sont relatifs à la **racine Git**, pas 
 
 Lire [Flux Draft -> Diffusion -> Draft](domains/grid.md#flux-draft---diffusion---draft), avec sélection exacte, routes, liens conservés, absence de recréation de drafts à la dévalidation et groupes inter-semaines. La section contient la liste de fichiers à transmettre pour analyser ce mécanisme et ses tests.
 
-Une semaine est déduite des dates et statuts des lignes ; il n’existe pas d’entité Week. Une publication hebdomadaire n’est pas une validation atomique de tout un groupe sur plusieurs semaines. Les mutations structurelles de règles peuvent en revanche dévalider plusieurs semaines dans une même transaction avant de synchroniser les groupes modifiables. Les limites de filtrage/projection observées sont explicitées dans le domaine grille.
+La semaine administrative va du mardi à 0 h au mardi suivant exclu, en Europe/Paris. Un groupe peut s’étendre sur plusieurs semaines. Le service [GridWeekValidation](../../sitezinzine/src/Service/GridWeekValidation.php) conserve la décision manuelle et sa révision dans `grid_week_validation`. Une publication technique peut exister sans cette preuve. Une validation active peut aussi subsister dans une semaine devenue vide.
+
+### De la réservation au conflit
+
+La règle et ses slots réservent les passages récurrents. Pour une première diffusion régulière ou une rediffusion régulière affectée, [RegularSlotOccupancy](../../sitezinzine/src/Service/RegularSlotOccupancy.php) arrondit la durée de l’émission au quart d’heure supérieur et reprend la réservation si la durée est absente. Affecter, remplacer ou retirer une émission ne réécrit pas les slots. Une modification volontaire de règle passe par `ProgrammationRuleMutationService` et la synchronisation des affectations.
+
+Un report conserve le slot et la date d’origine du brouillon. La destination effective détermine l’occupation et la publication. [GridViewBuilder](../../sitezinzine/src/Service/GridViewBuilder.php) hydrate les occupations avant la détection des chevauchements, y compris entre passages réguliers et manuels. Les contrôles de placement, les conflits structurels des règles et les collisions de publication répondent à des questions distinctes.
+
+### Validation, protection et propagation
+
+1. Depuis la grille ou le tableau de bord, [GridManualValidationService](../../sitezinzine/src/Service/GridManualValidationService.php) vérifie les conflits des brouillons avant de publier. La validation manuelle et la publication sont transactionnelles.
+2. [GridWeekProtection](../../sitezinzine/src/Service/GridWeekProtection.php) interdit les interventions directes sur une semaine validée ou comportant des diffusions publiées, y compris pour un super-administrateur. Pour intervenir, dévalider la semaine. Chaque publication doit disposer de son brouillon lié. Une semaine passée peut satisfaire cette condition. Une preuve active sans publication peut être levée seule.
+3. Une opération autorisée peut affecter d’autres semaines. Pour les affectations, retraits et créations de rediffusions raccordés à [GridWeekSynchronization](../../sitezinzine/src/Service/GridWeekSynchronization.php), les semaines protégées sont réévaluées après écriture. Sans conflit, les passages publiables sont republiés sans changer la décision ni sa révision. Un conflit d’occupation conserve la modification, laisse la semaine dépubliée et révoque la validation active sans incrément. Une collision technique bloquante provoque un retour arrière.
+4. Le [tableau de bord](../../sitezinzine/templates/admin/index.html.twig) propose aux administrateurs les semaines à revalider. Il garde les émissions à finaliser et le journal des changements dans des modules indépendants. Voir les [critères de sélection](search-index.md#semaines-en-attente).
+
+### Programme courant et archives
+
+[PublicProgrammePeriod](../../sitezinzine/src/Service/PublicProgrammePeriod.php) couvre huit jours civils, du lundi au lundi suivant inclus. La navigation avance ou recule de sept jours. [PublicScheduleBuilder](../../sitezinzine/src/Service/PublicScheduleBuilder.php) combine deux semaines radio pour la période courante, avec les réservations génériques et les diffusions publiées. Les archives lisent uniquement les publications. Une dépublication retire donc le passage publié de la lecture publique jusqu’à sa republication. Le lecteur permanent de [base.html.twig](../../sitezinzine/templates/base.html.twig) est conservé pendant les navigations Turbo.
+
+### Édition et provenance
+
+Le contrôleur Stimulus charge TinyMCE 8.12.0 et le dictionnaire français local. Les [ressources et contrats de provenance](files.md#ressources-et-provenance) distinguent la distribution npm, les sources amont et les contrôles de préparation des archives.
 
 ## Accès direct aux workflows
 
@@ -54,7 +75,7 @@ Les fiches individuelles donnent le rôle, les points d’entrée utiles, dépen
 - [Autres composants PHP](files.md#autres-composants-php) : Kernel, DTO, normaliseur, fonction DQL
 - [Configuration et migrations](domains/infrastructure-tests.md)
 
-Recherche par concept : [search-index.md](search-index.md). Pour une recherche de fichier, rechercher son nom complet dans [files.md](files.md) ; chaque fichier applicatif PHP y possède une fiche, sans inventaire des getters/setters triviaux.
+Recherche par concept : [search-index.md](search-index.md). Pour une recherche de fichier, rechercher son nom complet dans [files.md](files.md) ; la cartographie est sélective.
 
 ## Où chercher quand...
 
@@ -84,6 +105,8 @@ Recherche par concept : [search-index.md](search-index.md). Pour une recherche d
 ### Je cherche la validation/publication d’une semaine
 
 - [sitezinzine/src/Controller/Admin/GrilleController.php](../../sitezinzine/src/Controller/Admin/GrilleController.php)
+- [GridManualValidationService.php](../../sitezinzine/src/Service/GridManualValidationService.php)
+- [GridWeekValidation.php](../../sitezinzine/src/Service/GridWeekValidation.php)
 - [sitezinzine/src/Service/GridPublicationService.php](../../sitezinzine/src/Service/GridPublicationService.php)
 - [sitezinzine/templates/admin/grille/index.html.twig](../../sitezinzine/templates/admin/grille/index.html.twig)
 
@@ -95,7 +118,6 @@ Recherche par concept : [search-index.md](search-index.md). Pour une recherche d
 ### Je cherche la création des Diffusion
 
 - [sitezinzine/src/Service/GridPublicationService.php](../../sitezinzine/src/Service/GridPublicationService.php)
-- [sitezinzine/src/Controller/Admin/DiffusionController.php](../../sitezinzine/src/Controller/Admin/DiffusionController.php)
 
 ### Je cherche les conflits de grille
 
@@ -218,6 +240,6 @@ Les migrations sont expliquées globalement avec les quelques évolutions déter
 
 ## Vérification documentaire
 
-Relecture du 4 novembre 2026 : règles/conflits, mutations, publication, annulations, Parc, comptes et autorisations confrontés au code et aux assertions locales. Inventaire PHP : 132 fichiers applicatifs et 156 fichiers tests/support ; 110 templates Twig et 18 suites Vitest. Présence locale des tests ignorés par Git ne signifie pas livraison distante.
+Les lots 1 à 6 sont décrits dans leur périmètre validé. Les lots 7 à 9 restent à traiter. La fiche émission ne garantit pas encore une orchestration complète des changements de durée. Les compléments de déplacement intersemaine, l’harmonisation CSS, les performances, les audits de sécurité et de continuité du direct ainsi que les évolutions de la bibliothèque MP3 restent hors de ce périmètre.
 
-Chemins, méthodes et liens internes contrôlés ; find/findBy héritées de Doctrine distinguées des méthodes applicatives. Aucune suite exécutée et aucune couverture revendiquée ici. Les évolutions locales préexistantes sont documentées sans les modifier. Limites d’interprétation dans les domaines.
+La [consolidation des tests](files.md#consolidation-10139) décrit les scénarios du dépôt. Cette relecture statique ne constitue ni une nouvelle exécution des suites ni une validation de livraison.

@@ -6,6 +6,34 @@ Les noms ci-dessous sont ceux du code, avec synonymes français. Les chemins son
 
 ## Entrées
 
+### Durée effective et réservation
+
+[RegularSlotOccupancy](../../sitezinzine/src/Service/RegularSlotOccupancy.php) → [GridAssignmentService](../../sitezinzine/src/Service/GridAssignmentService.php) pour les affectations et [ProgrammationAssignmentSynchronizer](../../sitezinzine/src/Service/ProgrammationAssignmentSynchronizer.php) pour les modifications de règles. Chercher `durationMinutes`, `originalStartsAt`, `slotId` et `assignmentGroupKey`. Un report déplace l’occupation tout en conservant l’origine.
+
+### Semaines en attente
+
+[GridWeekValidation](../../sitezinzine/src/Service/GridWeekValidation.php) → `weeksAwaitingValidation()` → [AdminController.php](../../sitezinzine/src/Controller/Admin/AdminController.php) → [index.html.twig](../../sitezinzine/templates/admin/index.html.twig). Accès `ROLE_ADMIN`, hérité par `ROLE_SUPER_ADMIN`.
+
+- Semaine passée ou courante avec au moins un brouillon actif au statut `draft`, affecté à une émission et non annulé. La date effective tient compte des reports.
+- Ni preuve active ni diffusion publiée dans la semaine. Il faut une révision manuelle positive ou une ancienne diffusion dépubliée liée au brouillon, de même groupe et de même horaire effectif.
+- Les semaines futures, vides ou sans cet historique sont exclues. Un conflit laisse la ligne et le lien vers la grille visibles. Le bouton est désactivé et le serveur contrôle à nouveau les conflits. Le formulaire transmet `returnTo=dashboard`.
+
+### Protection et mutations du parc
+
+[GridWeekProtection](../../sitezinzine/src/Service/GridWeekProtection.php) → `isProtected()` pour la semaine d’intervention. [PendingRebroadcastController.php](../../sitezinzine/src/Controller/Admin/PendingRebroadcastController.php) vérifie `weekStart` lors de la duplication et du retrait. [RegularRebroadcastPlacementService](../../sitezinzine/src/Service/RegularRebroadcastPlacementService.php) contrôle la destination datée. Voir aussi [pendingRebroadcasts.js](../../sitezinzine/assets/controllers/grid/pendingRebroadcasts.js) et [NonRegularScheduledOccurrences](../../sitezinzine/src/Service/NonRegularScheduledOccurrences.php).
+
+### Programme courant, archives et rediffusions
+
+`/programme?date=AAAA-MM-JJ` → [HomeController.php](../../sitezinzine/src/Controller/HomeController.php) → [PublicProgrammePeriod](../../sitezinzine/src/Service/PublicProgrammePeriod.php) → [PublicScheduleBuilder](../../sitezinzine/src/Service/PublicScheduleBuilder.php) → [programme.html.twig](../../sitezinzine/templates/home/programme.html.twig). Chercher `buildPeriod()`, `fillArchive()`, `addRebroadcasts()` et `findRebroadcastCandidatesByGroupKeys()`. Les deux lundis sont inclus. Les rediffusions publiées ultérieures doivent partager groupe et émission.
+
+### Fiche publique et thème
+
+[EmissionShowController.php](../../sitezinzine/src/Controller/EmissionShowController.php) et [show.html.twig](../../sitezinzine/templates/home/show.html.twig) — suppression logique vérifiée avant le thème (404), fiche active accessible sans thème. Le programme conserve les diffusions publiées d’une émission supprimée sans lien vers sa fiche. Les réservations génériques n’affichent aucun thème.
+
+### TinyMCE, GPL et modération
+
+[Distribution 8.12.0, dictionnaire fr-FR et provenance](files.md#ressources-et-provenance) · [AnnonceAdminController.php](../../sitezinzine/src/Controller/Admin/AnnonceAdminController.php) pour les jetons CSRF · [AnnonceRepository.php](../../sitezinzine/src/Repository/AnnonceRepository.php) pour le dernier jour de visibilité à Paris · [Tests de consolidation](files.md#consolidation-10139).
+
 ### assignmentGroupKey
 
 **Utilisé pour :** Relier des affectations et diffusions d’une même origine, sans entité Groupe. Publication conserve la clé ; les sélections hebdomadaires ne publient pas automatiquement tout le groupe.
@@ -102,11 +130,9 @@ Les noms ci-dessous sont ceux du code, avec synonymes français. Les chemins son
 - [sitezinzine/src/Service/GridUnpublicationService.php](../../sitezinzine/src/Service/GridUnpublicationService.php)
 - [sitezinzine/src/Service/PublicScheduleBuilder.php](../../sitezinzine/src/Service/PublicScheduleBuilder.php)
 - [sitezinzine/src/Service/GridViewBuilder.php](../../sitezinzine/src/Service/GridViewBuilder.php)
-- [sitezinzine/src/Controller/Admin/DiffusionController.php](../../sitezinzine/src/Controller/Admin/DiffusionController.php)
 
 **Tests :**
 
-- [sitezinzine/tests/Controller/Admin/DiffusionControllerTest.php](../../sitezinzine/tests/Controller/Admin/DiffusionControllerTest.php)
 - [sitezinzine/tests/Entity/DiffusionTest.php](../../sitezinzine/tests/Entity/DiffusionTest.php)
 - [sitezinzine/tests/Integration/GridPublicationCycleTest.php](../../sitezinzine/tests/Integration/GridPublicationCycleTest.php)
 - [sitezinzine/tests/Integration/GridPublicationServiceTest.php](../../sitezinzine/tests/Integration/GridPublicationServiceTest.php)
@@ -237,7 +263,7 @@ Les noms ci-dessous sont ceux du code, avec synonymes français. Les chemins son
 
 ### validation
 
-**Utilisé pour :** Publier les drafts actifs dont le début est dans la semaine radio, avec preview recalculée dans une transaction.
+**Utilisé pour :** Enregistrer la décision manuelle avec [GridWeekValidation](../../sitezinzine/src/Service/GridWeekValidation.php). [GridManualValidationService](../../sitezinzine/src/Service/GridManualValidationService.php) refuse les conflits d’occupation avant publication. Voir les [semaines en attente](#semaines-en-attente).
 
 **Défini dans :**
 
@@ -273,7 +299,7 @@ Les noms ci-dessous sont ceux du code, avec synonymes français. Les chemins son
 
 ### dévalidation
 
-**Utilisé pour :** Passer les Diffusion published de la semaine à unpublished et leurs drafts liés à draft ; aucun draft recréé par ce service. Une mutation structurelle peut orchestrer cette transition sur plusieurs semaines avant synchronisation.
+**Utilisé pour :** Passer les Diffusion published de la semaine à unpublished et leurs drafts liés à draft ; aucun draft recréé par ce service. Une mutation structurelle peut orchestrer cette transition sur plusieurs semaines avant synchronisation. La dévalidation manuelle peut aussi lever une preuve active seule pour une semaine vide.
 
 **Défini dans :**
 
@@ -316,7 +342,7 @@ Les noms ci-dessous sont ceux du code, avec synonymes français. Les chemins son
 
 ### publication
 
-**Utilisé pour :** Nom technique utilisé par le service et les statuts pour la validation hebdomadaire. À distinguer de datepub de l’émission.
+**Utilisé pour :** Rendre publiques les diffusions éligibles. Une republication technique ne renouvelle pas la validation manuelle. La date éditoriale `datepub` est indépendante.
 
 **Défini dans :**
 
@@ -457,7 +483,7 @@ Les noms ci-dessous sont ceux du code, avec synonymes français. Les chemins son
 
 ### conflit
 
-**Utilisé pour :** Conflits structurels des règles, chevauchements datés des segments/placements et réservation d’une Diffusion cible à la publication : diagnostics distincts, détaillés dans le domaine grille.
+**Utilisé pour :** Distinguer les conflits structurels des règles, les chevauchements effectifs et les collisions techniques de publication. [GridConflictDetector](../../sitezinzine/src/Service/GridConflictDetector.php) enrichit aussi les deux côtés d’un conflit régulier/manuel. [conflicts.js](../../sitezinzine/assets/controllers/grid/conflicts.js) utilise les références de source et les identifiants de passage pour retrouver les cartes superposées.
 
 **Défini dans :**
 
@@ -561,7 +587,7 @@ Les noms ci-dessous sont ceux du code, avec synonymes français. Les chemins son
 
 ### semaine
 
-**Utilisé pour :** Intervalle radio mardi 00:00 inclus au mardi suivant exclu. Le mode validé dépend d’au moins une Diffusion published, sans entité Week.
+**Utilisé pour :** Intervalle du mardi à minuit inclus au mardi suivant exclu à Paris. Les publications déterminent le mode de lecture. La protection est active dès qu’il existe une validation manuelle ou une diffusion publiée.
 
 **Défini dans :**
 
@@ -926,7 +952,7 @@ Les noms ci-dessous sont ceux du code, avec synonymes français. Les chemins son
 
 ### placement / chevauchement
 
-**Utilisé pour :** Contrôle des drafts bloquants et de la semaine régulière projetée, avec exclusion du draft déplacé.
+**Utilisé pour :** [GridPlacementConflictService](../../sitezinzine/src/Service/GridPlacementConflictService.php) applique les occupations régulières après projection des arbitrages et contrôle les brouillons bloquants avec exclusion du passage déplacé.
 
 **Défini / manipulé dans :**
 
@@ -1059,13 +1085,13 @@ Les noms ci-dessous sont ceux du code, avec synonymes français. Les chemins son
 
 ### publication effective / applyWeekPublication / déplacement inter-semaines
 
-GrilleController::publishWeek() → GridPublicationService::publishWeek() → applyWeekPublication() → previewWeekPublication() → resolveEffectivePublishableDrafts() → GridSlotArbitrationRepository::findRelevantForWeek() + DiffusionDraftRepository::findOneActiveDraftBySlotAndHoraire(). Draft à l’origine, Diffusion à la date effective ; cancel exclu. [Sélection exacte](domains/grid.md#1-route-contrôle-daccès-et-sélection).
+`GrilleController::publishWeek()` → `GridManualValidationService::validateWeek()` → `GridWeekValidation::changeManually()` → contrôle des conflits → `GridPublicationService::publishWeek()`. La sélection effective exclut les annulations et retrouve les brouillons déplacés par leur origine.
 
-Lecture après publication : GridViewBuilder::build() → GridOccurrenceProjectionService::applyForWeek() → GridConflictDetector::detectForWeek() → hydrateDiffusionGrid() → DiffusionRepository::findPublishedByWeek(). Rattachement au **startsAt effectif** du segment, sans utiliser originalStartsAt ; à l’inverse, hydrateDraftGrid() retrouve le draft par slot/date d’origine. [Clés et tests](domains/grid.md#semaine-draft-et-semaine-affichée-comme-validée), dont [GridViewBuilderTest.php](../../sitezinzine/tests/Service/GridViewBuilderTest.php) : testDiffusionModeHydratesRescheduledSegmentAtEffectiveTime() et testDiffusionModeHydratesRescheduledSegmentFromPreviousWeek(), sans doublon et sans récupérer l’autre émission à l’origine.
+[GridViewBuilder](../../sitezinzine/src/Service/GridViewBuilder.php) → `prepareOccupations()` → projection, hydratation, détection. En lecture publiée, `matchPublishedDiffusions()` vérifie origine et horaire effectif pour un lien régulier unique. Le rapprochement par horaire seul est réservé aux publications sans brouillon et aux correspondances non ambiguës.
 
 ### remplacement d’affectation / republication transactionnelle
 
-GridAssignmentService::assign()/remove() → prévalidations GridUnpublicationService → applyWeekUnpublication() → upsert/suppression + flush → previewWeekPublication()/applyWeekPublication(). Seules les semaines initialement publiées sont republiées ; absence d’éléments : rester dévalidée ; erreur : rollback. [Workflow et tests d’intégration](domains/grid.md#affecter-une-émission-régulière).
+`GridAssignmentService::assign()` et `remove()` → [GridWeekSynchronization](../../sitezinzine/src/Service/GridWeekSynchronization.php) → `unpublishAffected()` → écriture et flush → `republishAfterFlush()`. Une semaine protégée sans conflit conserve la validation et sa révision. Un conflit effectif entraîne `revokeForConflict()` sans incrément. Une collision technique bloquante provoque un rollback.
 
 ### previousDiffusions / rangs du Parc / dismiss
 
