@@ -5625,7 +5625,7 @@ class GrilleControllerTest extends KernelTestCase
         $slots->method('findActiveByRule')->with($rule)->willReturn([$primary, $linked]);
         $arbitrations = $this->createMock(GridSlotArbitrationRepository::class);
         $arbitrations->method('findOneActiveForOccurrence')->willReturn(null);
-        $em = $this->createMock(EntityManagerInterface::class);
+        $em = $this->rescheduleManagerWithoutDrafts();
         $em->expects(self::once())->method('persist')->with(self::callback(static function (GridSlotArbitration $arbitration) use ($primary): bool {
             self::assertSame($primary, $arbitration->getSlot());
             self::assertSame(GridSlotArbitration::ACTION_RESCHEDULE_CUSTOM, $arbitration->getAction());

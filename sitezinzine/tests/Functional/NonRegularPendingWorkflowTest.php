@@ -609,12 +609,21 @@ final class NonRegularPendingWorkflowTest extends FunctionalTestCase
     public function testAutomaticDeleteSingleRepublishesSurvivorsAndPreservesDraftWeek(): void
     {
         $group = $this->manualGroup();
-        $target = $this->place($this->onlyPending($group)->getId(), self::S1 . ' 12:00:00');
-        $draftWeek = $this->place($this->onlyPending($group)->getId(), self::S2 . ' 10:00:00');
+        $target = $this->place($this->onlyPending($group)->getId(), self::S2 . ' 12:00:00');
+        $draftWeek = $this->place($this->onlyPending($group)->getId(), self::S3 . ' 10:00:00');
         $this->publish(self::S1);
+        $this->publish(self::S2);
         $targetId = $target->getId();
         $historyId = $this->entityManager->find(DiffusionDraft::class, $targetId)->getPublishedDiffusion()->getId();
         $survivorId = $this->entityManager->find(DiffusionDraft::class, $group['first']->getId())->getPublishedDiffusion()->getId();
+
+        $this->client->request('POST', '/admin/grille/'.self::S2.'/unpublish', [
+            '_token' => $this->csrfToken('unpublish_grid_week_'.self::S2),
+        ]);
+        self::assertResponseRedirects();
+        $protection = static::getContainer()->get(\App\Service\GridWeekProtection::class);
+        self::assertFalse($protection->isProtected(new \DateTimeImmutable(self::S2)));
+        self::assertTrue($protection->isProtected(new \DateTimeImmutable(self::S1)));
 
         $this->jsonPost('/admin/grid-drafts/delete', ['draftId' => $targetId, 'deleteMode' => 'single']);
         $this->entityManager->clear();
@@ -694,7 +703,7 @@ final class NonRegularPendingWorkflowTest extends FunctionalTestCase
     {
         $group = $this->manualGroup();
         $second = $this->place($this->onlyPending($group)->getId(), self::S2 . ' 10:00:00');
-        $this->place($this->onlyPending($group)->getId(), self::S3 . ' 10:00:00');
+        $third = $this->place($this->onlyPending($group)->getId(), self::S3 . ' 10:00:00');
         $other = $this->manualGroup(self::S1 . ' 12:00:00');
         $draftControl = $this->manualGroup(self::S3 . ' 12:00:00');
         $this->publish(self::S1);
@@ -705,7 +714,7 @@ final class NonRegularPendingWorkflowTest extends FunctionalTestCase
         $otherPending = $this->onlyPending($other)->getId();
         $draftPending = $this->onlyPending($draftControl)->getId();
 
-        $this->jsonPost('/admin/grid-drafts/delete', ['draftId' => $group['first']->getId(), 'deleteMode' => 'group']);
+        $this->jsonPost('/admin/grid-drafts/delete', ['draftId' => $third->getId(), 'deleteMode' => 'group']);
         $this->entityManager->clear();
         self::assertCount(0, $this->drafts($group));
         self::assertCount(0, $this->entityManager->getRepository(PendingRebroadcast::class)->findBy(['assignmentGroupKey' => $group['key']]));
@@ -749,7 +758,7 @@ final class NonRegularPendingWorkflowTest extends FunctionalTestCase
     public function testAutomaticDeleteRollsBackWhenRepublicationFails(): void
     {
         $group = $this->manualGroup();
-        $target = $this->place($this->onlyPending($group)->getId(), self::S1 . ' 12:00:00');
+        $target = $this->place($this->onlyPending($group)->getId(), self::S2 . ' 12:00:00');
         $this->publish(self::S1);
         $before = $this->snapshot();
         // Fail during the real republication flush, after deletion writes have occurred.
@@ -799,7 +808,14 @@ final class NonRegularPendingWorkflowTest extends FunctionalTestCase
         $historyId = $this->entityManager->find(DiffusionDraft::class, $extra->getId())->getPublishedDiffusion()->getId();
         $firstDiffusionId = $this->entityManager->find(DiffusionDraft::class, $group['first']->getId())->getPublishedDiffusion()->getId();
 
-        $this->jsonPost('/admin/grid-drafts/delete', ['draftId' => $group['first']->getId(), 'deleteMode' => 'rebroadcasts']);
+        $third = $this->extraDraft($group, self::S2 . ' 10:00:00', 3);
+        $this->entityManager->clear();
+        $before = $this->entityManager->getRepository(PendingRebroadcast::class)->findBy(['assignmentGroupKey' => $group['key']]);
+        self::assertCount(1, $before);
+        self::assertSame($pendingId, $before[0]->getId());
+        self::assertSame($dismissed ? PendingRebroadcast::STATUS_DISMISSED : PendingRebroadcast::STATUS_PENDING, $before[0]->getStatus());
+
+        $this->jsonPost('/admin/grid-drafts/delete', ['draftId' => $third->getId(), 'deleteMode' => 'rebroadcasts']);
         $this->entityManager->clear();
         $rows = $this->entityManager->getRepository(PendingRebroadcast::class)->findBy(['emission' => $group['emission'], 'assignmentGroupKey' => $group['key']]);
         self::assertCount(1, $rows);

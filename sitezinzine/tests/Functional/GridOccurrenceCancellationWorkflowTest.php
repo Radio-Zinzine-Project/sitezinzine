@@ -126,7 +126,14 @@ final class GridOccurrenceCancellationWorkflowTest extends FunctionalTestCase
     public function testCancellationKeepsPublishedDiffusionIdsButUnpublishesRemovedGroup(): void
     {
         $fixture = $this->assignedGroup();
-        static::getContainer()->get(GridPublicationService::class)->publishWeek(new \DateTimeImmutable('2099-01-06'));
+        // Keep R2 published outside the week unlocked for the cancellation of R1.
+        $this->post('/admin/grille/reschedule-custom', [
+            'slotId' => $fixture['slotIds'][2], 'startsAt' => '2099-01-07 09:00:00',
+            'newDate' => '2099-01-21', 'newTime' => '12:00',
+        ]);
+        $this->changePublication($fixture['weekStart'], true);
+        $destination = $fixture['weekStart']->modify('+2 weeks');
+        $this->changePublication($destination, true);
         $connection = $this->entityManager->getConnection();
         $before = $connection->fetchAllAssociative(
             'SELECT id, emission_id, horaire_diffusion, nombre_diffusion FROM diffusion WHERE assignment_group_key = ? ORDER BY id',
@@ -134,6 +141,10 @@ final class GridOccurrenceCancellationWorkflowTest extends FunctionalTestCase
         );
         self::assertCount(2, $before);
         $preserved = $this->preservedState($fixture);
+        $this->changePublication($fixture['weekStart'], false);
+        self::assertSame(['unpublished', 'published'], $connection->fetchFirstColumn(
+            'SELECT publication_status FROM diffusion WHERE assignment_group_key = ? ORDER BY nombre_diffusion', [$fixture['groupKey']]
+        ));
         $this->cancel($fixture);
         self::assertSame($before, $connection->fetchAllAssociative(
             'SELECT id, emission_id, horaire_diffusion, nombre_diffusion FROM diffusion WHERE assignment_group_key = ? ORDER BY id',
@@ -150,13 +161,19 @@ final class GridOccurrenceCancellationWorkflowTest extends FunctionalTestCase
     {
         $fixture = $this->assignedGroup(true, true);
         if ($published) {
-            static::getContainer()->get(GridPublicationService::class)->publishWeek($fixture['weekStart']);
+            $this->changePublication($fixture['weekStart'], true);
         }
         $before = $this->passages($fixture);
         self::assertCount(3, $before);
         $preserved = $this->preservedState($fixture);
         $pending = $this->businessState($fixture)['pending'];
+        if ($published) {
+            $this->changePublication($fixture['weekStart'], false);
+        }
         $this->post('/admin/grille/cancel-occurrence', $this->occurrenceParameters($fixture) + ['rebroadcastStrategy' => 'keep']);
+        if ($published) {
+            $this->changePublication($fixture['weekStart'], true);
+        }
         self::assertSame($preserved, $this->preservedState($fixture));
         self::assertSame($pending, $this->businessState($fixture)['pending'], 'The retained, authorized group keeps its single pending.');
         self::assertCount(1, $this->businessState($fixture)['arbitrations']);
@@ -168,17 +185,23 @@ final class GridOccurrenceCancellationWorkflowTest extends FunctionalTestCase
     {
         $fixture = $this->assignedGroup(true, true);
         if ($published) {
-            static::getContainer()->get(GridPublicationService::class)->publishWeek($fixture['weekStart']);
+            $this->changePublication($fixture['weekStart'], true);
         }
         $before = $this->passages($fixture);
         self::assertCount(3, $before);
         $preserved = $this->preservedState($fixture);
         $pending = $this->businessState($fixture)['pending'];
+        if ($published) {
+            $this->changePublication($fixture['weekStart'], false);
+        }
         $this->post('/admin/grille/cancel-occurrence', [
             'slotId' => $fixture['slotIds'][2],
             'startsAt' => $before[1]['horaire_diffusion'],
             'rebroadcastStrategy' => 'keep',
         ]);
+        if ($published) {
+            $this->changePublication($fixture['weekStart'], true);
+        }
         self::assertSame($preserved, $this->preservedState($fixture));
         self::assertSame($pending, $this->businessState($fixture)['pending']);
         $arbitrations = $this->businessState($fixture)['arbitrations'];
@@ -207,37 +230,43 @@ final class GridOccurrenceCancellationWorkflowTest extends FunctionalTestCase
         $fixture = $this->assignedGroup(true, true, '2021-01-05 20:00:00');
         $publication = static::getContainer()->get(GridPublicationService::class);
         $unpublication = static::getContainer()->get(\App\Service\GridUnpublicationService::class);
-        $publication->publishWeek($fixture['weekStart']);
+        $this->changePublication($fixture['weekStart'], true);
         $before = $this->passages($fixture);
         self::assertCount(3, $before);
         $preserved = $this->preservedState($fixture);
         $cancelledId = (int) $before[$cancelledRank - 1]['published_diffusion_id'];
+        $initial = $unpublication->previewWeek($fixture['weekStart']);
+        self::assertSame(3, $initial['publishedDiffusionCount']);
+        self::assertSame(0, $initial['missingDraftCount']);
+        self::assertTrue($initial['canUnpublish']);
+        $this->changePublication($fixture['weekStart'], false);
         $this->post('/admin/grille/cancel-occurrence', [
             'slotId' => $fixture['slotIds'][$cancelledRank],
             'startsAt' => $before[$cancelledRank - 1]['horaire_diffusion'],
             'rebroadcastStrategy' => 'keep',
         ]);
+        $this->changePublication($fixture['weekStart'], true);
         self::assertSame($preserved, $this->preservedState($fixture));
         self::assertSame('unpublished', $this->entityManager->getConnection()->fetchOne(
             'SELECT publication_status FROM diffusion WHERE id = ?', [$cancelledId]
         ), 'A cancelled past broadcast must remain recorded without being presented as published.');
         $this->assertSurvivingPassages($fixture, $before, $cancelledRank, true);
 
-        // Both an initially published and an automatically unpublished week are acceptable.
+        // Check the links before repeating the manual cycle.
         // Every surviving published row must still have its linked draft.
         $preview = $unpublication->previewWeek($fixture['weekStart']);
         self::assertSame(0, $preview['missingDraftCount']);
         if ($preview['publishedDiffusionCount'] > 0) {
             self::assertTrue($preview['canUnpublish']);
-            $unpublication->unpublishWeek($fixture['weekStart']);
+            $this->changePublication($fixture['weekStart'], false);
         }
         self::assertTrue($publication->previewWeekPublication($fixture['weekStart'])['canPublish']);
-        $publication->publishWeek($fixture['weekStart']);
+        $this->changePublication($fixture['weekStart'], true);
         $this->assertSurvivingPassages($fixture, $before, $cancelledRank, true);
         self::assertTrue($unpublication->previewWeek($fixture['weekStart'])['canUnpublish']);
-        $unpublication->unpublishWeek($fixture['weekStart']);
+        $this->changePublication($fixture['weekStart'], false);
         self::assertTrue($publication->previewWeekPublication($fixture['weekStart'])['canPublish']);
-        $publication->publishWeek($fixture['weekStart']);
+        $this->changePublication($fixture['weekStart'], true);
         $this->assertSurvivingPassages($fixture, $before, $cancelledRank, true);
         self::assertSame($preserved, $this->preservedState($fixture));
     }
@@ -245,6 +274,19 @@ final class GridOccurrenceCancellationWorkflowTest extends FunctionalTestCase
     public static function pastCancellationRanks(): array
     {
         return ['past_R1_keep' => [1], 'past_R2_only' => [2]];
+    }
+
+    private function changePublication(\DateTimeImmutable $week, bool $publish): void
+    {
+        $date = $week->format('Y-m-d');
+        $action = $publish ? 'publish' : 'unpublish';
+        $this->client->request('POST', "/admin/grille/$date/$action", [
+            '_token' => $this->csrfToken($action.'_grid_week_'.$date),
+        ]);
+        self::assertResponseRedirects();
+        $state = static::getContainer()->get(\App\Service\GridWeekProtection::class)->state($week);
+        self::assertSame($publish, $state['isManuallyValidated']);
+        self::assertSame($publish, $state['hasPublishedDiffusions']);
     }
 
     private function passages(array $fixture): array

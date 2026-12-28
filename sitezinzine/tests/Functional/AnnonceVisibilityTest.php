@@ -24,9 +24,10 @@ final class AnnonceVisibilityTest extends FunctionalTestCase
         string $end,
         bool $visible,
     ): void {
-        $day = new \DateTimeImmutable('today');
+        $paris = new \DateTimeZone('Europe/Paris');
+        $day = new \DateTimeImmutable('today', $paris);
         $observed = $this->publicVisibility($this->createAnnonce($valid, $deleted, $start, $end));
-        if ($day != new \DateTimeImmutable('today')) {
+        if ($day != new \DateTimeImmutable('today', $paris)) {
             self::markTestSkipped('La date du jour a changé pendant les requêtes.');
         }
         $this->assertVisibility($visible, $observed);
@@ -172,7 +173,7 @@ final class AnnonceVisibilityTest extends FunctionalTestCase
         string $end = '+3 days',
     ): Annonce {
         $title = $this->marker.bin2hex(random_bytes(4));
-        $now = new \DateTimeImmutable();
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('Europe/Paris'));
         $today = $now->setTime(0, 0);
         $dateFin = $end === 'earlier today'
             ? ($now > $today->modify('+1 second') ? $today->modify('+1 second') : $today)
@@ -183,7 +184,7 @@ final class AnnonceVisibilityTest extends FunctionalTestCase
             ->setDepartement('04')->setAdresse('1 rue du Test')->setHoraire('10h')->setPrix('Gratuit')
             ->setDateDebut(\DateTime::createFromImmutable($today->modify($start)))
             ->setDateFin(\DateTime::createFromImmutable($dateFin))
-            ->setUpdateAt(new \DateTime())->setValid($valid)->setSoftDelete($deleted);
+            ->setUpdateAt(\DateTime::createFromImmutable($now))->setValid($valid)->setSoftDelete($deleted);
         $this->entityManager->persist($annonce);
         $this->entityManager->flush();
 

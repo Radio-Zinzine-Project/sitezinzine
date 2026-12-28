@@ -2378,14 +2378,15 @@ class GridDraftControllerTest extends WebTestCase
         $published = (new \App\Entity\Diffusion())
             ->setEmission($emission)
             ->setAssignmentGroupKey($groupKey)
-            ->setNombreDiffusion(1)
-            ->setSchedule(new \DateTime('2099-01-06 10:00:00'), 60);
+            ->setNombreDiffusion(2)
+            ->setSchedule(new \DateTime('2099-01-13 10:00:00'), 60);
         $this->entityManager->persist($published);
-        $parent->setPublishedDiffusion($published);
-        $this->createDraft(
+
+        $second = $this->createDraft(
             $emission, DiffusionDraft::TYPE_MANUAL_REBROADCAST,
             new \DateTimeImmutable('2099-01-13 10:00:00'), 60, 2, $groupKey
         );
+        $second->markAsPublished($published);
 
         // Protect both another group of the same emission and another emission.
         $otherGroupKeys = [];
@@ -2444,7 +2445,12 @@ class GridDraftControllerTest extends WebTestCase
             ['emission' => $emissionId, 'assignmentGroupKey' => $groupKey, 'deletedAt' => null],
             ['horaireDiffusion' => 'ASC']
         );
-        self::assertCount(3, $groupDrafts, 'The linked published diffusion represents the first draft, not a fourth passage.');
+        self::assertCount(3, $groupDrafts, 'The linked published diffusion represents the second draft, not a fourth passage.');
+        self::assertSame($published->getId(), $groupDrafts[1]->getPublishedDiffusion()?->getId());
+        self::assertTrue($groupDrafts[1]->getPublishedDiffusion()->isPublished());
+        self::assertSame(3, \App\Service\NonRegularScheduledOccurrences::summarize(
+            $emissionId, $groupKey, $groupDrafts, [$groupDrafts[1]->getPublishedDiffusion()]
+        )['count']);
         self::assertSame([1, 2, 3], array_map(static fn(DiffusionDraft $draft): int => $draft->getNombreDiffusion(), $groupDrafts));
         foreach ($groupDrafts as $draft) {
             self::assertNotSame(DiffusionDraft::STATUS_CANCELLED, $draft->getPublicationStatus());

@@ -3695,6 +3695,12 @@ class GridAssignmentServiceTest extends KernelTestCase
     {
         $fixture = $this->createThreeBroadcastsFixture();
 
+        foreach ([1 => 12, 3 => 18] as $rank => $hour) {
+            $fixture['dates'][$rank] = $fixture['dates'][$rank]->setTime($hour, 0);
+            $fixture['slots'][$rank]->setStartTime($fixture['dates'][$rank]);
+        }
+        $this->entityManager->flush();
+
         $destination = new \DateTimeImmutable('2099-08-25 16:00:00');
 
         $this->createRescheduledArbitration(
@@ -3777,6 +3783,7 @@ class GridAssignmentServiceTest extends KernelTestCase
         );
 
         self::assertTrue($updatedDiffusion->isPublished());
+        self::assertFalse(static::getContainer()->get(\App\Service\GridViewBuilder::class)->hasDraftConflicts($destination->setTime(0, 0)));
 
         self::assertEquals(
             $destination,
@@ -5064,6 +5071,12 @@ class GridAssignmentServiceTest extends KernelTestCase
      */
         $fixture = $this->createThreeBroadcastsFixture();
 
+        foreach ([1 => 12, 3 => 18] as $rank => $hour) {
+            $fixture['dates'][$rank] = $fixture['dates'][$rank]->setTime($hour, 0);
+            $fixture['slots'][$rank]->setStartTime($fixture['dates'][$rank]);
+        }
+        $this->entityManager->flush();
+
         $rank1Slot = $fixture['slots'][1];
         $selectedDate = $fixture['dates'][1];
 
@@ -5315,6 +5328,8 @@ class GridAssignmentServiceTest extends KernelTestCase
             Diffusion::class,
             $diffusionAfter
         );
+        self::assertTrue($diffusionAfter->isPublished());
+        self::assertFalse(static::getContainer()->get(\App\Service\GridViewBuilder::class)->hasDraftConflicts($manualWeekStart));
 
         // L'identifiant historique est conservé.
         self::assertSame(
